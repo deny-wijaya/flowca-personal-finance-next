@@ -6,7 +6,7 @@ import { cn } from "@/shared/lib/cn";
 import { CategoryTile, categoryPillVariants } from "@/shared/ui/primitives/category-tile";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import { Chip } from "@/shared/ui/primitives/chip";
-import { fieldVariants } from "@/shared/ui/primitives/field.variants";
+import { Select } from "@/shared/ui/primitives/select";
 import {
   categoryOptionLabel,
   hasActiveFilter,
@@ -209,16 +209,6 @@ function SortButton({ onClick, arrow, className, children }: { onClick: () => vo
 
 function FilterSelect({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: { value: string; label: string }[] }) {
   return (
-    <label className="flex items-center gap-2 text-13 font-bold">
-      {label}
-      <select value={value} onChange={(event) => onChange(event.target.value)} className={fieldVariants({ size: 42, className: "w-auto px-2.5" })}>
-        <option value="">Semua</option>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Select label={label} layout="inline" size={42} value={value} options={[{ value: "", label: "Semua" }, ...options]} onValueChange={onChange} />
   );
 }
