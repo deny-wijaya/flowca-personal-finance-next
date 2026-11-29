@@ -1,7 +1,9 @@
 import { cn } from "@/shared/lib/cn";
+import { ButtonLink } from "@/shared/ui/primitives/button";
 import { Card } from "@/shared/ui/primitives/card";
 import { CategoryTile } from "@/shared/ui/primitives/category-tile";
 import { EmptyState } from "@/shared/ui/primitives/empty-state";
+import { Icon } from "@/shared/ui/primitives/icon";
 import { AddAccountForm } from "../components/add-account-form";
 import type { AccountsScreenVM } from "../view-models/account-view-model";
 
@@ -22,6 +24,14 @@ export function AccountsScreen({ vm }: { vm: AccountsScreenVM }) {
           <div className="text-13 font-bold">Total saldo</div>
           <div className="fc-num text-34 leading-none font-bold">{vm.total}</div>
         </Card>
+
+        {/* Transfer butuh akun asal dan akun tujuan yang berbeda, jadi tombolnya baru muncul kalau ada dua akun. */}
+        {vm.rows.length >= 2 && (
+          <ButtonLink href="/accounts/transfer" tone="pink" block>
+            <Icon name="transfer" size={22} />
+            <span>Transfer antar akun</span>
+          </ButtonLink>
+        )}
 
         {vm.rows.length === 0 ? (
           <EmptyState withKoko={false} title="Belum ada akun" body="Tambahkan akun tempat uangmu disimpan, misalnya Tunai atau rekening bank." />
@@ -44,7 +54,7 @@ export function AccountsScreen({ vm }: { vm: AccountsScreenVM }) {
           </ul>
         )}
 
-        <AddAccountForm />
+        <AddAccountForm defaultOpen={vm.rows.length === 0} />
       </div>
     </div>
   );
