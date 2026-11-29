@@ -40,7 +40,8 @@ export function TransactionsMobile({ filters, firstPage }: { filters: Transactio
               <span>{group.label}</span>
               <span className="fc-num">{group.sum}</span>
             </div>
-            <Card as="div" elevation={2} radius="xl">
+            {/* overflow-hidden: latar baris transaksi tidak boleh keluar dari sudut kartu yang membulat. */}
+            <Card as="div" elevation={2} radius="xl" className="overflow-hidden">
               <TransactionRowList>
                 {group.rows.map((row) => (
                   <li key={row.id}>
