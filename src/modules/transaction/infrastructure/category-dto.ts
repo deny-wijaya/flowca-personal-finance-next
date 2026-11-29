@@ -1,12 +1,12 @@
 import { z } from "zod";
 import type { Category } from "../domain/category";
-import { TRANSACTION_TYPES } from "../domain/transaction";
 
 /** Bentuk CategoryDto sesuai kontrak backend (API-CONTRACT.md bagian 4.6). */
 export const categoryDtoSchema = z.object({
   id: z.string(),
   name: z.string(),
-  type: z.enum(TRANSACTION_TYPES),
+  // Kategori hanya pemasukan atau pengeluaran. Transfer tidak memakai kategori.
+  type: z.enum(["income", "expense"]),
   is_default: z.boolean(),
 });
 

@@ -102,6 +102,7 @@ describe("HttpTransactionRepository", () => {
       category_id: "cat_income_freelance",
       note: "Landing page klien",
       account_id: "bank",
+      to_account_id: null,
       occurred_at: "2026-11-08T00:00:00.000Z",
     });
   });
@@ -173,6 +174,42 @@ describe("HttpTransactionRepository", () => {
   });
 });
 
+describe("HttpTransactionRepository transfer", () => {
+  it("mengirim transfer dengan category_id null dan to_account_id, lalu membaca to_account_id dari response", async () => {
+    const transferDto = {
+      id: "trx_tf",
+      type: "transfer",
+      amount: 2_000_000,
+      category_id: null,
+      category: null,
+      account_id: "acc_mandiri",
+      to_account_id: "acc_bca",
+      note: null,
+      occurred_at: "2026-11-10T03:00:00.000Z",
+    };
+    const { fetchMock, repo } = setup(async () => jsonResponse({ data: transferDto }, 201));
+
+    const created = await repo.create({
+      type: "transfer",
+      amount: 2_000_000,
+      accountId: "acc_mandiri",
+      toAccountId: "acc_bca",
+      occurredAt: new Date("2026-11-10T03:00:00.000Z"),
+    });
+
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+      type: "transfer",
+      amount: 2_000_000,
+      category_id: null,
+      note: null,
+      account_id: "acc_mandiri",
+      to_account_id: "acc_bca",
+      occurred_at: "2026-11-10T03:00:00.000Z",
+    });
+    expect(created).toMatchObject({ type: "transfer", categoryId: undefined, category: undefined, accountId: "acc_mandiri", toAccountId: "acc_bca" });
+  });
+});
+
 describe("HttpTransactionRepository ubah dan hapus", () => {
   const dto = {
     id: "trx_9",
@@ -214,6 +251,7 @@ describe("HttpTransactionRepository ubah dan hapus", () => {
       category_id: "cat_expense_transportasi",
       note: "Gojek",
       account_id: "acc_1",
+      to_account_id: null,
       occurred_at: "2026-11-06T02:00:00.000Z",
     });
   });

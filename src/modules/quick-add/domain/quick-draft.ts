@@ -1,4 +1,4 @@
-import type { TransactionType } from "@/modules/transaction/domain/transaction";
+import type { CategoryType } from "@/modules/transaction/domain/category";
 
 /** Hasil tebakan AI/parser dari satu kalimat. Selalu perlu konfirmasi pengguna sebelum disimpan. */
 export type QuickDraft = {
@@ -9,7 +9,7 @@ export type QuickDraft = {
    * dengan id akun milik user sebelum draf ditampilkan dan disimpan.
    */
   accountId: string;
-  type: TransactionType;
+  type: CategoryType;
   amount: number;
   day: "today" | "yesterday";
 };

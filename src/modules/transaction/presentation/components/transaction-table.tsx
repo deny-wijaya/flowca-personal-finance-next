@@ -27,7 +27,6 @@ type TransactionTableProps = {
   filters: TransactionListFilters;
   firstPage: TransactionFirstPage;
   /** Jumlah semua transaksi di bulan ini (dari GET /summary), untuk footer tabel. */
-  totalCount: number;
   categories: CategoryOptionVM[];
   /** Akun dari GET /accounts, untuk filter Akun. */
   accounts: { id: string; name: string }[];
@@ -40,7 +39,7 @@ type TransactionTableProps = {
  * Pencarian, jenis, kategori, dan akun dikerjakan backend lewat URL. Urutan kolom (klik judul kolom)
  * hanya berlaku untuk baris yang sudah dimuat.
  */
-export function TransactionTable({ filters, firstPage, totalCount, categories, accounts, monthLabel }: TransactionTableProps) {
+export function TransactionTable({ filters, firstPage, categories, accounts, monthLabel }: TransactionTableProps) {
   const list = useTransactionList(filters, firstPage);
   const rows = list.rows;
   const [query, setQuery] = useSearchQuery(filters.q, (q) => list.setFilters({ q }));
@@ -182,7 +181,9 @@ export function TransactionTable({ filters, firstPage, totalCount, categories, a
         <div className="border-t-3 border-ink px-4 py-3 text-13 text-ink-600">
           {hasActiveFilter(filters)
             ? `Menampilkan ${shown.length} transaksi yang cocok · ${monthLabel}`
-            : `Menampilkan ${shown.length} dari ${totalCount} transaksi · ${monthLabel}`}
+            : // Jumlah total tidak diambil dari GET /summary, karena ringkasan tidak menghitung transfer
+              // sedangkan daftar ini ikut menampilkan transfer.
+              `Menampilkan ${list.hasMore ? "" : "semua "}${shown.length} transaksi${list.hasMore ? " terbaru" : ""} · ${monthLabel}`}
         </div>
       </div>
       <LoadMore hasMore={list.hasMore} loading={list.isLoadingMore} error={list.error} onClick={list.loadMore} />

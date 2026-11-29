@@ -17,7 +17,12 @@ import type { Transaction } from "../../domain/transaction";
 import type { TransactionFilter, TransactionTotals } from "../../domain/transaction-repository";
 import { categoryInitial, categoryTone } from "./category-tone";
 
-export type Direction = "in" | "out";
+/** Arah uang untuk warna nominal. `transfer`: uang hanya pindah akun, jadi tidak diberi tanda + atau −. */
+export type Direction = "in" | "out" | "transfer";
+
+/** Label, huruf tile, dan warna tile untuk baris transfer (warna sama dengan tab Transfer di form). */
+const TRANSFER_LABEL = "Transfer";
+const TRANSFER_TONE: CategoryTileTone = "pink";
 
 /** Satu baris transaksi yang siap ditampilkan (semua teks sudah terformat). */
 export type TransactionRowVM = {
@@ -43,6 +48,8 @@ export type TransactionRowVM = {
   /** Nilai mentah untuk urut/filter di tabel interaktif. */
   sortTime: number;
   sortAmount: number;
+  /** Pengaruh ke total harian: bertanda untuk pemasukan dan pengeluaran, 0 untuk transfer. */
+  netEffect: number;
 };
 
 export type TransactionContext = {
@@ -52,25 +59,48 @@ export type TransactionContext = {
 };
 
 export function toTransactionRow(trx: Transaction, { now, accountNames }: TransactionContext): TransactionRowVM {
-  const signed = trx.type === "income" ? trx.amount : -trx.amount;
   const relative = relativeDayName(trx.occurredAt, now);
   const day = formatShortDay(trx.occurredAt);
-  return {
+  const accountName = (id?: string) => (id && accountNames.get(id)) || "Tanpa akun";
+  const common = {
     id: trx.id,
-    name: trx.note || trx.category,
-    category: trx.category,
-    initial: categoryInitial(trx.category),
-    tone: categoryTone(trx.category),
-    account: (trx.accountId && accountNames.get(trx.accountId)) || "Tanpa akun",
-    amount: signedAmount(signed),
-    direction: trx.type === "income" ? "in" : "out",
-    dayLabel: formatShortDay(trx.occurredAt),
+    dayLabel: day,
     time: formatTime(trx.occurredAt),
     relativeDay: relative ?? day,
     dayKey: formatDate(trx.occurredAt),
     dayGroupLabel: relative ? `${relative} · ${day}` : day,
     sortTime: trx.occurredAt.getTime(),
+  };
+
+  if (trx.type === "transfer") {
+    // "BCA → GoPay", nominal tanpa tanda, dan tidak mengubah total harian (uangnya tetap milik user).
+    return {
+      ...common,
+      name: trx.note || TRANSFER_LABEL,
+      category: TRANSFER_LABEL,
+      initial: categoryInitial(TRANSFER_LABEL),
+      tone: TRANSFER_TONE,
+      account: `${accountName(trx.accountId)} → ${accountName(trx.toAccountId)}`,
+      amount: formatRupiah(trx.amount),
+      direction: "transfer",
+      sortAmount: trx.amount,
+      netEffect: 0,
+    };
+  }
+
+  const category = trx.category ?? "";
+  const signed = trx.type === "income" ? trx.amount : -trx.amount;
+  return {
+    ...common,
+    name: trx.note || category,
+    category,
+    initial: categoryInitial(category),
+    tone: categoryTone(category),
+    account: accountName(trx.accountId),
+    amount: signedAmount(signed),
+    direction: trx.type === "income" ? "in" : "out",
     sortAmount: signed,
+    netEffect: signed,
   };
 }
 
@@ -93,7 +123,7 @@ export type DayGroupVM = {
   key: string;
   /** "Hari ini · Kam, 19 Nov" */
   label: string;
-  /** Jumlah bertanda untuk hari itu, "−Rp 47.000" */
+  /** Jumlah bertanda untuk hari itu, "−Rp 47.000". Kosong kalau hari itu hanya berisi transfer. */
   sum: string;
   rows: (TransactionRowVM & { meta: string })[];
 };
@@ -106,17 +136,22 @@ export type DayGroupVM = {
 export function groupRows(rows: TransactionRowVM[]): DayGroupVM[] {
   const groups: DayGroupVM[] = [];
   const totals: number[] = [];
+  /** Per grup: true kalau ada pemasukan atau pengeluaran. Hari yang hanya berisi transfer tidak diberi total. */
+  const hasCashflow: boolean[] = [];
   for (const row of rows) {
     let group = groups.at(-1);
     if (!group || group.key !== row.dayKey) {
       group = { key: row.dayKey, label: row.dayGroupLabel, sum: "", rows: [] };
       groups.push(group);
       totals.push(0);
+      hasCashflow.push(false);
     }
-    totals[totals.length - 1] += row.sortAmount;
+    if (row.direction !== "transfer") hasCashflow[hasCashflow.length - 1] = true;
+    // Transfer bernilai 0 di sini, karena tidak menambah atau mengurangi uang user.
+    totals[totals.length - 1] += row.netEffect;
     group.rows.push({ ...row, meta: rowMetaWithTime(row) });
   }
-  return groups.map((group, index) => ({ ...group, sum: signedAmount(totals[index]) }));
+  return groups.map((group, index) => ({ ...group, sum: hasCashflow[index] ? signedAmount(totals[index]) : "" }));
 }
 
 export type SummaryStripVM = { totalIn: string; totalOut: string; net: string };
@@ -155,13 +190,16 @@ export function daysUntilMonthEnd(now: Date) {
   return calendarDayDiff(now, new Date(now.getFullYear(), now.getMonth() + 1, 0));
 }
 
-export type TypeFilter = "all" | "out" | "in";
+export type TypeFilter = "all" | "out" | "in" | "tf";
 
 export const TYPE_FILTERS: { id: TypeFilter; label: string }[] = [
   { id: "all", label: "Semua" },
   { id: "out", label: "Pengeluaran" },
   { id: "in", label: "Pemasukan" },
+  { id: "tf", label: "Transfer" },
 ];
+
+const TYPE_BY_FILTER = { out: "expense", in: "income", tf: "transfer" } as const;
 
 /** Pilihan kategori untuk chip di form Tambah transaksi dan filter Kategori di menu Transaksi. */
 export type CategoryOptionVM = { id: string; name: string; type: Category["type"] };
@@ -204,7 +242,7 @@ export function parseTransactionFilters(params: Record<string, SearchParamValue>
   return {
     month: toMonthParam(parseMonthParam(params.month, now)),
     q: first(params.q).trim().slice(0, MAX_QUERY_LENGTH),
-    type: type === "in" || type === "out" ? type : "all",
+    type: type === "in" || type === "out" || type === "tf" ? type : "all",
     // Id kategori tidak dicek di sini: id yang tidak dikenal hanya menghasilkan daftar kosong dari backend.
     category: category.slice(0, MAX_QUERY_LENGTH),
     account: account.slice(0, MAX_QUERY_LENGTH),
@@ -220,7 +258,7 @@ export function hasActiveFilter(filters: TransactionListFilters) {
 export function toTransactionFilter(filters: TransactionListFilters, now: Date): TransactionFilter {
   return {
     ...monthRange(parseMonthParam(filters.month, now)),
-    type: filters.type === "all" ? undefined : filters.type === "in" ? "income" : "expense",
+    type: filters.type === "all" ? undefined : TYPE_BY_FILTER[filters.type],
     categoryId: filters.category || undefined,
     accountId: filters.account || undefined,
     q: filters.q || undefined,
@@ -238,8 +276,8 @@ export function transactionsHref(filters: TransactionListFilters) {
 }
 
 /** Total bertanda untuk sekumpulan baris (dipakai ulang setelah filter). */
-export function formatRowsSum(rows: Pick<TransactionRowVM, "sortAmount">[]) {
-  return signedAmount(rows.reduce((sum, row) => sum + row.sortAmount, 0));
+export function formatRowsSum(rows: Pick<TransactionRowVM, "netEffect">[]) {
+  return signedAmount(rows.reduce((sum, row) => sum + row.netEffect, 0));
 }
 
 /** Ringkasan setelah transaksi tersimpan: "Makanan · Tunai · 19 Nov 2026, 12.30 · “Makan siang”". */

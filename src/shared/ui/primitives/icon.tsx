@@ -84,6 +84,8 @@ const ICONS = {
   "chevron-left": { d: <path d="M15 5l-7 7 7 7" />, stroke: 3, cap: "square" },
   "chevron-right": { d: <path d="M9 5l7 7-7 7" />, stroke: 3, cap: "square" },
   "chevron-down": { d: <path d="M5 9l7 7 7-7" />, stroke: 3, cap: "square" },
+  /** Dua panah berlawanan: uang pindah dari satu akun ke akun lain. */
+  transfer: { d: <path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4" />, stroke: 2.6, cap: "square" },
   eye: {
     d: (
       <>

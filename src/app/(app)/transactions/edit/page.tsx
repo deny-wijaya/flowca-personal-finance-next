@@ -12,6 +12,9 @@ import { loadTransactionsScreen } from "../load";
 
 export const metadata: Metadata = { title: "Ubah transaksi" };
 
+/** Jenis transaksi di domain menjadi nilai tab di form ("Pengeluaran", "Pemasukan", "Transfer"). */
+const FORM_TYPE_BY_TYPE = { expense: "out", income: "in", transfer: "tf" } as const;
+
 /**
  * Sheet "Ubah transaksi" (/transactions/edit?id=trx_...), dibuka dengan mengetuk baris transaksi di menu
  * Transaksi atau Dashboard. Mobile: bottom sheet penuh. Desktop: panel kanan di atas layar Transaksi.
@@ -51,10 +54,11 @@ async function EditTransactionContent({ searchParams }: Pick<PageProps<"/transac
         edit={{
           id: transaction.id,
           initial: {
-            type: transaction.type === "income" ? "in" : "out",
+            type: FORM_TYPE_BY_TYPE[transaction.type],
             amount: formatThousands(transaction.amount),
-            categoryId: transaction.categoryId,
+            categoryId: transaction.categoryId ?? "",
             accountId: transaction.accountId ?? "",
+            toAccountId: transaction.toAccountId ?? "",
             date: toDateInputValue(transaction.occurredAt),
             time: toTimeInputValue(transaction.occurredAt),
             note: transaction.note ?? "",

@@ -6,6 +6,7 @@ import { Button } from "@/shared/ui/primitives/button";
 import { Card } from "@/shared/ui/primitives/card";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import { Chip } from "@/shared/ui/primitives/chip";
+import { Icon } from "@/shared/ui/primitives/icon";
 import { fieldLabelClass, fieldMessageClass } from "@/shared/ui/primitives/field.variants";
 import { MoneyInput } from "@/shared/ui/primitives/money-input";
 import { Notice } from "@/shared/ui/primitives/notice";
@@ -17,11 +18,15 @@ import { ACCOUNT_KIND_OPTIONS } from "../view-models/account-view-model";
 const initialState: CreateAccountState = { status: "idle" };
 
 /**
- * Form "Tambah akun" di menu Akun. Setelah tersimpan, daftar akun di atasnya ikut diperbarui
- * (Server Action memanggil revalidatePath), dan form dikosongkan untuk akun berikutnya.
+ * Form "Tambah akun" di menu Akun. Tertutup sebagai tombol "Tambah akun", sama seperti "Tambah anggaran kategori"
+ * di menu Anggaran. Batal menutup form dan mengosongkan isiannya. Setelah tersimpan, daftar akun di atasnya ikut
+ * diperbarui (Server Action memanggil revalidatePath), form ditutup, dan muncul pesan "Akun ... tersimpan."
+ *
+ * `defaultOpen`: form langsung terbuka saat user belum punya akun sama sekali.
  */
-export function AddAccountForm() {
+export function AddAccountForm({ defaultOpen = false }: { defaultOpen?: boolean }) {
   const [state, formAction, pending] = useActionState(createAccountAction, initialState);
+  const [open, setOpen] = useState(defaultOpen);
   // Semua field dikontrol state. React 19 mengosongkan input yang tidak dikontrol setiap kali
   // <form action> selesai, termasuk saat hasilnya error, sehingga nama yang sudah diketik akan hilang.
   const [name, setName] = useState("");
@@ -30,13 +35,44 @@ export function AddAccountForm() {
   const [isDebt, setIsDebt] = useState(false);
   // Form dikosongkan setiap kali satu akun berhasil disimpan.
   const [resetFor, setResetFor] = useState<number>();
-  const errors = state.status === "error" ? state.fieldErrors : undefined;
+  /** Error dari percobaan simpan terakhir disembunyikan setelah Batal, supaya tidak muncul lagi saat form dibuka. */
+  const [dismissedError, setDismissedError] = useState<CreateAccountState>();
+  const errors = state.status === "error" && state !== dismissedError ? state.fieldErrors : undefined;
+  const showError = state.status === "error" && state !== dismissedError;
+
+  function clearFields() {
+    setName("");
+    setKind("bank");
+    setBalance("");
+    setIsDebt(false);
+  }
 
   if (state.status === "success" && state.savedAt !== resetFor) {
     setResetFor(state.savedAt);
-    setName("");
-    setBalance("");
-    setIsDebt(false);
+    clearFields();
+    setOpen(false);
+  }
+
+  if (!open) {
+    return (
+      <div className="flex flex-col gap-3">
+        {state.status === "success" && <Notice tone="success">Akun {state.name} tersimpan.</Notice>}
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="fc-press flex h-12.5 cursor-pointer items-center justify-center gap-2 rounded-xl border-3 border-dashed border-ink bg-transparent font-body text-15 font-bold text-ink"
+        >
+          <Icon name="plus" size={16} />
+          <span>Tambah akun</span>
+        </button>
+      </div>
+    );
+  }
+
+  function cancel() {
+    clearFields();
+    setDismissedError(state);
+    setOpen(false);
   }
 
   return (
@@ -86,12 +122,16 @@ export function AddAccountForm() {
           Saldonya minus (misalnya tagihan kartu kredit)
         </label>
 
-        {state.status === "error" && !errors && <Notice tone="error">{state.message}</Notice>}
-        {state.status === "success" && <Notice tone="success">Akun {state.name} tersimpan.</Notice>}
+        {showError && !errors && <Notice tone="error">{state.message}</Notice>}
 
-        <Button type="submit" tone="orange" size={50} block loading={pending}>
-          {pending ? "Menyimpan…" : "Simpan akun"}
-        </Button>
+        <div className="flex gap-2">
+          <Button type="submit" tone="orange" size={50} loading={pending} className="flex-1">
+            {pending ? "Menyimpan…" : "Simpan akun"}
+          </Button>
+          <Button tone="paper" size={50} disabled={pending} onClick={cancel}>
+            Batal
+          </Button>
+        </div>
       </form>
     </Card>
   );

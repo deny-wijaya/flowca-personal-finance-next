@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { container } from "@/di/container";
-import { TRANSACTION_TYPES } from "@/modules/transaction/domain/transaction";
 import { ValidationError } from "@/shared/domain/errors";
 import type { QuickDraft } from "../domain/quick-draft";
 import { toDraftVM, type DraftVM } from "./view-models/draft-view-model";
@@ -68,7 +67,8 @@ const draftSchema = z.object({
   name: z.string().min(1).max(200),
   category: z.string().min(1),
   accountId: z.string().min(1),
-  type: z.enum(TRANSACTION_TYPES),
+  // Catat cepat hanya membuat pemasukan dan pengeluaran, belum transfer.
+  type: z.enum(["income", "expense"]),
   amount: z.number().int().positive(),
   day: z.enum(["today", "yesterday"]),
 });

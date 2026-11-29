@@ -1,5 +1,8 @@
 import type { TransactionType } from "./transaction";
 
+/** Jenis kategori. Transfer tidak memakai kategori. */
+export type CategoryType = Exclude<TransactionType, "transfer">;
+
 /**
  * Kategori transaksi dari tabel `categories` di backend (API-CONTRACT.md bagian 4.6).
  * Kategori bawaan dipakai semua user. Kategori kustom dibuat user lewat chip "+ Kategori baru"
@@ -8,7 +11,7 @@ import type { TransactionType } from "./transaction";
 export type Category = {
   id: string;
   name: string;
-  type: TransactionType;
+  type: CategoryType;
   isDefault: boolean;
 };
 

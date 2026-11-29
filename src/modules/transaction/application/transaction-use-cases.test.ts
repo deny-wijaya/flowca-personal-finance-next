@@ -112,6 +112,28 @@ describe("GetMonthlySummary", () => {
   });
 });
 
+describe("transfer", () => {
+  it("tersimpan tanpa kategori, tidak dihitung di ringkasan, dan memindahkan saldo antar akun", async () => {
+    const repo = new InMemoryTransactionRepository([trx({ id: "makan", amount: 25_000, accountId: "bank" })]);
+    const create = new CreateTransaction(repo, () => NOW);
+
+    const created = await create.execute({ type: "transfer", amount: 500_000, accountId: "bank", toAccountId: "cash", occurredAt: new Date(2026, 10, 12) });
+
+    expect(created).toMatchObject({ type: "transfer", category: undefined, toAccountId: "cash" });
+    expect(await new GetMonthlySummary(repo).execute({ year: 2026, month: 11 })).toMatchObject({ totalExpense: 25_000, transactionCount: 1 });
+    expect(Object.fromEntries(await repo.netByAccount())).toEqual({ bank: -525_000, cash: 500_000 });
+    expect((await repo.list({ accountId: "cash" }, { limit: 20 })).items.map((t) => t.id)).toEqual([created.id]);
+  });
+
+  it("menolak transfer tanpa akun tujuan atau ke akun yang sama", async () => {
+    const create = new CreateTransaction(new InMemoryTransactionRepository(), () => NOW);
+    const transfer = { type: "transfer" as const, amount: 1_000, accountId: "bank", occurredAt: new Date(2026, 10, 12) };
+
+    await expect(create.execute(transfer)).rejects.toMatchObject({ field: "toAccountId", message: "Pilih akun tujuan" });
+    await expect(create.execute({ ...transfer, toAccountId: "bank" })).rejects.toMatchObject({ field: "toAccountId" });
+  });
+});
+
 describe("kategori", () => {
   it("ListCategories mengikuti next_cursor sampai semua halaman terambil", async () => {
     const repo = new InMemoryCategoryRepository();

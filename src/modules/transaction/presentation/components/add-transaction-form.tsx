@@ -30,12 +30,15 @@ type Account = { id: string; name: string };
 
 /** Isi awal form saat mengubah transaksi yang sudah ada (/transactions/edit?id=...). */
 export type TransactionFormInitial = {
-  type: "out" | "in";
+  type: FormType;
   /** "1.500.000" */
   amount: string;
+  /** "" untuk transfer. */
   categoryId: string;
-  /** "" untuk transaksi lama yang belum punya akun. */
+  /** "" untuk transaksi lama yang belum punya akun. Untuk transfer: akun asal. */
   accountId: string;
+  /** Akun tujuan transfer, "" untuk pemasukan dan pengeluaran. */
+  toAccountId: string;
   /** "2026-11-24" */
   date: string;
   /** "09:30" */
@@ -51,25 +54,45 @@ type AddTransactionFormProps = {
   categories: CategoryOptionVM[];
   defaultDate: string;
   defaultTime: string;
-  /** Tujuan tombol tutup & "Kembali ke beranda". */
+  /** Tujuan tombol tutup & tombol kembali setelah tersimpan. */
   closeHref: string;
+  /** Teks tombol kembali setelah tersimpan, misalnya "Kembali ke Akun" saat dibuka dari menu Akun. */
+  closeLabel?: string;
+  /** Tab yang terpilih saat form dibuka. */
+  initialType?: FormType;
+  /**
+   * Form khusus transfer, dibuka dari tombol "Transfer antar akun" di menu Akun. Tab jenis transaksi
+   * disembunyikan supaya user tidak bingung, dan judul serta tombolnya menyebut transfer.
+   */
+  transferOnly?: boolean;
 };
 
 const initialState: CreateTransactionState = { status: "idle" };
 
 /** Isi sheet "Tambah transaksi": form → status "Tersimpan!". */
-export function AddTransactionForm({ edit, accounts, categories: initialCategories, defaultDate, defaultTime, closeHref }: AddTransactionFormProps) {
+export function AddTransactionForm({
+  edit,
+  accounts,
+  categories: initialCategories,
+  defaultDate,
+  defaultTime,
+  closeHref,
+  closeLabel = "Kembali ke beranda",
+  initialType: initialTypeProp = "out",
+  transferOnly = false,
+}: AddTransactionFormProps) {
+  const initialType = transferOnly ? "tf" : initialTypeProp;
   const initial = edit?.initial;
   // Saat mengubah, id transaksi diikat ke Server Action supaya form tetap mengirim FormData biasa.
   const [state, formAction, pending] = useActionState(edit ? updateTransactionAction.bind(null, edit.id) : createTransactionAction, initialState);
-  const [type, setType] = useState<FormType>(initial?.type ?? "out");
+  const [type, setType] = useState<FormType>(initial?.type ?? initialType);
   const [amount, setAmount] = useState(initial?.amount ?? "");
   /** Id kategori yang dipilih. */
   const [categoryId, setCategoryId] = useState(initial?.categoryId ?? "");
   /** Kategori dari server, ditambah kategori yang baru dibuat lewat chip "+ Kategori baru". */
   const [categoryOptions, setCategoryOptions] = useState(initialCategories);
   const [accountId, setAccountId] = useState(initial ? initial.accountId : (accounts[0]?.id ?? ""));
-  const [toAccountId, setToAccountId] = useState(accounts[1]?.id ?? "");
+  const [toAccountId, setToAccountId] = useState(initial?.toAccountId || (accounts.find((account) => account.id !== accountId)?.id ?? ""));
   const [date, setDate] = useState(initial?.date ?? defaultDate);
   const [time, setTime] = useState(initial?.time ?? defaultTime);
   const [note, setNote] = useState(initial?.note ?? "");
@@ -85,7 +108,7 @@ export function AddTransactionForm({ edit, accounts, categories: initialCategori
 
   function reset() {
     if (state.status === "success") setDismissedAt(state.savedAt);
-    setType("out");
+    setType(initialType);
     setAmount("");
     setCategoryId("");
     setNote("");
@@ -107,7 +130,7 @@ export function AddTransactionForm({ edit, accounts, categories: initialCategori
         <div className="text-14 text-ink-600">Saldo dan anggaran sudah ikut diperbarui.</div>
         <div className="mt-auto flex w-full flex-col gap-3">
           <ButtonLink href={closeHref} tone="cyan" block>
-            Kembali ke beranda
+            {closeLabel}
           </ButtonLink>
           <Button tone="paper" size={50} font="body" block onClick={reset}>
             Tambah lagi
@@ -121,7 +144,7 @@ export function AddTransactionForm({ edit, accounts, categories: initialCategori
     <>
       <div className="flex items-center justify-between px-5 pt-2 pb-2.5">
         <h1 id="add-title" className="m-0 font-display text-24 font-bold">
-          {edit ? "Ubah transaksi" : "Tambah transaksi"}
+          {edit ? "Ubah transaksi" : transferOnly ? "Transfer antar akun" : "Tambah transaksi"}
         </h1>
         <IconLink href={closeHref} aria-label="Tutup">
           <Icon name="x" size={18} strokeWidth={3.2} />
@@ -135,24 +158,27 @@ export function AddTransactionForm({ edit, accounts, categories: initialCategori
         {type === "tf" && <input type="hidden" name="toAccountId" value={toAccountId} />}
 
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pt-1 pb-4">
-          <div role="radiogroup" aria-label="Jenis transaksi" className={cn("grid gap-0.75 rounded-xl border-3 border-ink bg-paper p-0.75", edit ? "grid-cols-2" : "grid-cols-3")}>
-            {/* Transaksi yang sudah ada tidak bisa diubah menjadi transfer. */}
-            {TYPES.filter((item) => !edit || item.id !== "tf").map((item) => (
-              <Chip
-                key={item.id}
-                behavior="radio"
-                shape="segment"
-                activeTone={item.tone}
-                selected={type === item.id}
-                onClick={() => {
-                  setType(item.id);
-                  setCategoryId("");
-                }}
-              >
-                {item.label}
-              </Chip>
-            ))}
-          </div>
+          {!transferOnly && (
+            <div role="radiogroup" aria-label="Jenis transaksi" className="grid grid-cols-3 gap-0.75 rounded-xl border-3 border-ink bg-paper p-0.75">
+              {TYPES.map((item) => (
+                <Chip
+                  key={item.id}
+                  behavior="radio"
+                  shape="segment"
+                  activeTone={item.tone}
+                  selected={type === item.id}
+                  onClick={() => {
+                    setType(item.id);
+                    setCategoryId("");
+                    // Akun tujuan tidak boleh sama dengan akun asal, jadi pilih akun lain kalau keduanya sama.
+                    if (item.id === "tf" && toAccountId === accountId) setToAccountId(accounts.find((account) => account.id !== accountId)?.id ?? "");
+                  }}
+                >
+                  {item.label}
+                </Chip>
+              ))}
+            </div>
+          )}
 
           <MoneyInput
             id="add-amt"
@@ -195,7 +221,16 @@ export function AddTransactionForm({ edit, accounts, categories: initialCategori
           )}
 
           <AccountPicker legend={type === "tf" ? "Dari akun" : "Akun"} accounts={accounts} value={accountId} onChange={setAccountId} />
-          {type === "tf" && (
+          {type === "tf" && accounts.length === 1 && (
+            <Notice>
+              Transfer butuh minimal dua akun. Tambahkan akun tujuan dulu di menu{" "}
+              <Link href="/accounts" className="font-bold text-ink">
+                Akun
+              </Link>
+              .
+            </Notice>
+          )}
+          {type === "tf" && accounts.length > 1 && (
             <AccountPicker legend="Ke akun" accounts={accounts} value={toAccountId} onChange={setToAccountId} error={errors?.toAccountId?.[0]} />
           )}
 
@@ -213,7 +248,7 @@ export function AddTransactionForm({ edit, accounts, categories: initialCategori
               name="note"
               type="text"
               maxLength={200}
-              placeholder="Misal: makan siang bareng tim"
+              placeholder={type === "tf" ? "Misal: top up GoPay" : "Misal: makan siang bareng tim"}
               value={note}
               onChange={(event) => setNote(event.target.value)}
               className={fieldVariants({ size: 46, className: "px-3.5" })}
@@ -226,7 +261,7 @@ export function AddTransactionForm({ edit, accounts, categories: initialCategori
 
         <div className="border-t-3 border-ink bg-paper px-5 pt-3 pb-5">
           <Button type="submit" tone="orange" size={56} block loading={pending}>
-            {pending ? "Menyimpan…" : edit ? "Simpan perubahan" : "Simpan transaksi"}
+            {pending ? "Menyimpan…" : edit ? "Simpan perubahan" : transferOnly ? "Simpan transfer" : "Simpan transaksi"}
           </Button>
         </div>
       </form>

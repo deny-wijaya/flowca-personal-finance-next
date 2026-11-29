@@ -43,21 +43,12 @@ function parseTransactionForm(formData: FormData): ParsedForm {
   }
 
   const input = parsed.data;
+  const common = { amount: input.amount, note: input.note, accountId: input.accountId, occurredAt: new Date(`${input.date}T${input.time}`) };
   if (input.type === "tf") {
-    // TODO(transaction): domain belum punya jenis transfer antar akun.
-    return { ok: false, state: { status: "error", message: "Transfer antar akun belum tersedia. Catat sebagai pengeluaran dan pemasukan dulu, ya." } };
+    // Transfer: akun asal (accountId) ke akun tujuan, tanpa kategori (API-CONTRACT.md bagian 4.12).
+    return { ok: true, input: { ...common, type: "transfer", toAccountId: input.toAccountId } };
   }
-  return {
-    ok: true,
-    input: {
-      type: input.type === "in" ? "income" : "expense",
-      amount: input.amount,
-      categoryId: input.categoryId!,
-      note: input.note,
-      accountId: input.accountId,
-      occurredAt: new Date(`${input.date}T${input.time}`),
-    },
-  };
+  return { ok: true, input: { ...common, type: input.type === "in" ? "income" : "expense", categoryId: input.categoryId } };
 }
 
 /** Menerjemahkan error dari use case menjadi state form. Error yang tidak dikenal dilempar ke error boundary. */
@@ -65,9 +56,10 @@ function toFormState(error: unknown, tag: string): CreateTransactionState {
   if (error instanceof ValidationError) {
     return { status: "error", message: error.message, fieldErrors: error.field ? { [error.field]: [error.message] } : undefined };
   }
-  if (error instanceof HttpError && error.status === 400 && categoryIdError(error)) {
-    // Kategori ditolak backend (tidak ditemukan atau jenisnya tidak cocok): tampilkan di bawah chip kategori.
-    return { status: "error", message: error.message, fieldErrors: { categoryId: [categoryIdError(error)!] } };
+  const fieldErrors = error instanceof HttpError && error.status === 400 ? formFieldErrors(error) : undefined;
+  if (error instanceof HttpError && fieldErrors) {
+    // Kategori atau akun tujuan ditolak backend: tampilkan di bawah pilihan yang bersangkutan di form.
+    return { status: "error", message: error.message, fieldErrors };
   }
   if (error instanceof HttpError) {
     console.error(tag, error.status, error.code, error.message);
@@ -156,10 +148,17 @@ export async function loadMoreTransactionsAction(filters: TransactionListFilters
   }
 }
 
-/** Pesan error untuk field category_id dari response 400 backend, kalau ada. */
-function categoryIdError(error: HttpError): string | undefined {
-  const parsed = z.object({ fieldErrors: z.object({ category_id: z.array(z.string()).min(1) }) }).safeParse(error.details);
-  return parsed.success ? parsed.data.fieldErrors.category_id[0] : undefined;
+/** Field backend yang punya tempat pesan sendiri di form, dipetakan ke nama field form. */
+const FORM_FIELD_BY_API_FIELD = { category_id: "categoryId", to_account_id: "toAccountId" } as const;
+
+/** Pesan error per field form dari response 400 backend, kalau ada field yang dikenal. */
+function formFieldErrors(error: HttpError): Record<string, string[]> | undefined {
+  const parsed = z.object({ fieldErrors: z.record(z.string(), z.array(z.string())) }).safeParse(error.details);
+  if (!parsed.success) return undefined;
+  const entries = Object.entries(FORM_FIELD_BY_API_FIELD)
+    .filter(([apiField]) => parsed.data.fieldErrors[apiField]?.length)
+    .map(([apiField, formField]) => [formField, parsed.data.fieldErrors[apiField]]);
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
 
 export type CreateCategoryResult =

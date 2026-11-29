@@ -24,7 +24,8 @@ export function TransactionsMobile({ filters, firstPage }: { filters: Transactio
     <>
       <div className="flex flex-col gap-3 px-5 pt-3 pb-2.5">
         <SearchBox id="tx-search" value={query} onChange={setQuery} placeholder="Cari transaksi atau kategori" />
-        <div role="radiogroup" aria-label="Filter jenis" className="flex gap-2">
+        {/* Empat chip tidak muat di layar HP yang sempit, jadi deretannya bisa digeser ke samping. */}
+        <div role="radiogroup" aria-label="Filter jenis" className="fc-no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5">
           {TYPE_FILTERS.map((filter) => (
             <Chip key={filter.id} behavior="radio" selected={filters.type === filter.id} onClick={() => list.setFilters({ type: filter.id })}>
               {filter.label}

@@ -1,6 +1,6 @@
 import type { Page, PageRequest } from "@/shared/domain/pagination";
 import { ValidationError } from "@/shared/domain/errors";
-import { defaultCategoryIdFor } from "../domain/category";
+import { defaultCategoryIdFor, type CategoryType } from "../domain/category";
 import type { NewTransaction, Transaction } from "../domain/transaction";
 import { InMemoryCategoryRepository } from "./in-memory-category-repository";
 import type { BulkChanges, DateRange, TransactionFilter, TransactionRepository, TransactionTotals } from "../domain/transaction-repository";
@@ -29,7 +29,8 @@ export class InMemoryTransactionRepository implements TransactionRepository {
   }
 
   async summarize(range: DateRange): Promise<TransactionTotals> {
-    const rows = this.matching(range);
+    // Transfer tidak dihitung di ringkasan, sama seperti backend (API-CONTRACT.md bagian 4.5).
+    const rows = this.matching(range).filter((trx) => trx.type !== "transfer");
     const expenseMap = new Map<string, { categoryId: string; category: string; amount: number }>();
     let totalIncome = 0;
     let totalExpense = 0;
@@ -40,9 +41,10 @@ export class InMemoryTransactionRepository implements TransactionRepository {
         incomeCount += 1;
       } else {
         totalExpense += trx.amount;
-        const item = expenseMap.get(trx.categoryId) ?? { categoryId: trx.categoryId, category: trx.category, amount: 0 };
+        const categoryId = trx.categoryId ?? "";
+        const item = expenseMap.get(categoryId) ?? { categoryId, category: trx.category ?? "", amount: 0 };
         item.amount += trx.amount;
-        expenseMap.set(trx.categoryId, item);
+        expenseMap.set(categoryId, item);
       }
     }
     const expenseByCategory = [...expenseMap.values()].sort((a, b) => b.amount - a.amount || a.category.localeCompare(b.category));
@@ -57,13 +59,22 @@ export class InMemoryTransactionRepository implements TransactionRepository {
     };
   }
 
-  /** Selisih pemasukan − pengeluaran per id akun, untuk saldo di InMemoryAccountRepository (mode mock). */
+  /**
+   * Perubahan saldo per id akun, untuk saldo di InMemoryAccountRepository (mode mock):
+   * pemasukan − pengeluaran + transfer masuk − transfer keluar.
+   */
   async netByAccount(): Promise<ReadonlyMap<string, number>> {
     const delta = new Map<string, number>();
+    const add = (accountId: string | undefined, amount: number) => {
+      if (accountId) delta.set(accountId, (delta.get(accountId) ?? 0) + amount);
+    };
     for (const trx of this.transactions) {
-      if (!trx.accountId) continue;
-      const signed = trx.type === "income" ? trx.amount : -trx.amount;
-      delta.set(trx.accountId, (delta.get(trx.accountId) ?? 0) + signed);
+      if (trx.type === "transfer") {
+        add(trx.accountId, -trx.amount);
+        add(trx.toAccountId, trx.amount);
+      } else {
+        add(trx.accountId, trx.type === "income" ? trx.amount : -trx.amount);
+      }
     }
     return delta;
   }
@@ -74,9 +85,8 @@ export class InMemoryTransactionRepository implements TransactionRepository {
 
   async update(id: string, input: NewTransaction): Promise<Transaction> {
     const index = this.transactions.findIndex((trx) => trx.id === id);
-    const category = this.categories.find(input.categoryId);
-    if (index < 0 || !category) throw new ValidationError("Transaksi atau kategori tidak ditemukan", "categoryId");
-    const updated: Transaction = { ...input, category: category.name, id };
+    if (index < 0) throw new ValidationError("Transaksi tidak ditemukan", "form");
+    const updated: Transaction = { ...input, category: this.categoryNameFor(input), id };
     this.transactions[index] = updated;
     return updated;
   }
@@ -94,6 +104,9 @@ export class InMemoryTransactionRepository implements TransactionRepository {
     const unique = new Set(ids);
     const targets = this.transactions.filter((trx) => unique.has(trx.id));
     if (targets.length !== unique.size) throw new ValidationError("Sebagian transaksi tidak ditemukan. Tidak ada yang diubah.", "form");
+    if (targets.some((trx) => trx.type === "transfer")) {
+      throw new ValidationError("Transfer tidak bisa diubah lewat aksi massal. Ubah satu per satu, ya.", "form");
+    }
     const category = changes.categoryId ? this.categories.find(changes.categoryId) : undefined;
     if (changes.categoryId && (!category || targets.some((trx) => trx.type !== category.type))) {
       throw new ValidationError("Kategori tidak cocok dengan jenis transaksi yang dipilih.", "form");
@@ -109,15 +122,20 @@ export class InMemoryTransactionRepository implements TransactionRepository {
   }
 
   async create(input: NewTransaction): Promise<Transaction> {
-    // Meniru validasi backend: kategori harus ada dan jenisnya cocok.
-    const category = this.categories.find(input.categoryId);
+    const transaction: Transaction = { ...input, category: this.categoryNameFor(input), id: crypto.randomUUID() };
+    this.transactions.push(transaction);
+    return transaction;
+  }
+
+  /** Meniru validasi backend: kategori harus ada dan jenisnya cocok. Transfer tidak punya kategori. */
+  private categoryNameFor(input: NewTransaction): string | undefined {
+    if (input.type === "transfer") return undefined;
+    const category = input.categoryId ? this.categories.find(input.categoryId) : undefined;
     if (!category) throw new ValidationError("Kategori tidak ditemukan", "categoryId");
     if (category.type !== input.type) {
       throw new ValidationError(`Kategori ${category.name} tidak bisa dipakai untuk ${input.type === "income" ? "pemasukan" : "pengeluaran"}`, "categoryId");
     }
-    const transaction: Transaction = { ...input, category: category.name, id: crypto.randomUUID() };
-    this.transactions.push(transaction);
-    return transaction;
+    return category.name;
   }
 
   private matching(filter: TransactionFilter): Transaction[] {
@@ -128,8 +146,9 @@ export class InMemoryTransactionRepository implements TransactionRepository {
       if (filter.to && time > filter.to.getTime()) return false;
       if (filter.type && trx.type !== filter.type) return false;
       if (filter.categoryId && trx.categoryId !== filter.categoryId) return false;
-      if (filter.accountId && trx.accountId !== filter.accountId) return false;
-      if (q && !`${trx.note ?? ""} ${trx.category}`.toLowerCase().includes(q)) return false;
+      // Transfer ikut cocok kalau akun ini akun asal atau akun tujuannya, sama seperti backend.
+      if (filter.accountId && trx.accountId !== filter.accountId && trx.toAccountId !== filter.accountId) return false;
+      if (q && !`${trx.note ?? ""} ${trx.category ?? ""}`.toLowerCase().includes(q)) return false;
       return true;
     });
   }
@@ -144,7 +163,8 @@ export function createSeedTransactions(now: Date = new Date()): Transaction[] {
     const date = new Date(now.getFullYear(), now.getMonth(), Math.min(day, now.getDate()), hour, minute);
     return date.getTime() > now.getTime() ? new Date(now.getTime() - 60_000) : date;
   };
-  const rows: Omit<Transaction, "id" | "categoryId">[] = [
+  // Contoh data hanya berisi pemasukan dan pengeluaran, jadi kategorinya selalu ada.
+  const rows: (Omit<Transaction, "id" | "categoryId" | "category" | "type"> & { type: CategoryType; category: string })[] = [
     { type: "income", amount: 6_500_000, category: "Gaji", note: "Gaji November", accountId: "bank", occurredAt: at(1, 9, 0) },
     { type: "expense", amount: 432_500, category: "Belanja", note: "Belanja bulanan", accountId: "bank", occurredAt: at(14, 10, 15) },
     { type: "income", amount: 1_200_000, category: "Freelance", note: "Proyek desain logo", accountId: "bank", occurredAt: at(15, 16, 0) },

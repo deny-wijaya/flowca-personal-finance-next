@@ -23,8 +23,9 @@ export const transactionFormSchema = z
   })
   .superRefine((value, ctx) => {
     if (value.type !== "tf" && !value.categoryId) ctx.addIssue({ code: "custom", path: ["categoryId"], message: "Pilih satu kategori." });
-    if (value.type === "tf" && value.accountId === value.toAccountId)
-      ctx.addIssue({ code: "custom", path: ["toAccountId"], message: "Akun asal dan tujuan tidak boleh sama." });
+    if (value.type === "tf" && !value.toAccountId) ctx.addIssue({ code: "custom", path: ["toAccountId"], message: "Pilih akun tujuan." });
+    if (value.type === "tf" && value.toAccountId && value.accountId === value.toAccountId)
+      ctx.addIssue({ code: "custom", path: ["toAccountId"], message: "Akun tujuan harus berbeda dari akun asal." });
   });
 
 export type TransactionFormValues = z.infer<typeof transactionFormSchema>;

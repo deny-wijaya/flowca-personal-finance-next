@@ -15,7 +15,7 @@ import { loadTransactionContext } from "../_components/load-context";
 
 /**
  * Data layar Transaksi; dipakai /transactions dan /transactions/new (latar sheet).
- * Daftar hanya halaman pertama (20 transaksi). Angka ringkasan dan jumlah transaksi dari GET /summary,
+ * Daftar hanya halaman pertama (20 transaksi). Angka ringkasan dari GET /summary,
  * jadi tetap benar walaupun daftar belum dimuat semua.
  */
 export async function loadTransactionsScreen(filters: TransactionListFilters, now: Date): Promise<TransactionsScreenVM> {
@@ -31,7 +31,6 @@ export async function loadTransactionsScreen(filters: TransactionListFilters, no
     summary: toSummaryStrip(summary),
     filters,
     firstPage: { rows: page.items.map((trx) => toTransactionRow(trx, ctx)), nextCursor: page.nextCursor },
-    totalCount: summary.transactionCount,
     categories: toCategoryOptions(categories),
     accounts: [...ctx.accountNames].map(([id, name]) => ({ id, name })),
   };

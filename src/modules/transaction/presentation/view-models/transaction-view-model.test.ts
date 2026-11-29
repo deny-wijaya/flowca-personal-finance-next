@@ -41,6 +41,30 @@ describe("transaction view model", () => {
     expect(groups[0].rows[0].meta).toBe("Makanan · Tunai · 12.30");
   });
 
+  it("transfer tampil tanpa tanda, dengan akun asal → tujuan, dan tidak mengubah total harian", () => {
+    const transfer = {
+      id: "trx_tf",
+      type: "transfer" as const,
+      amount: 500_000,
+      accountId: "bank",
+      toAccountId: "cash",
+      occurredAt: new Date(2026, 10, 19, 9, 0),
+    };
+    const row = toTransactionRow(transfer, ctx);
+    expect(row).toMatchObject({ name: "Transfer", category: "Transfer", tone: "pink", account: "Rekening bank → Tunai", amount: "Rp 500.000", direction: "transfer", netEffect: 0 });
+
+    const today = groupRows([row, ...seed.slice(0, 2).map((trx) => toTransactionRow(trx, ctx))])[0];
+    expect(today.sum).toBe("−Rp 47.000");
+    expect(today.rows[0].meta).toBe("Transfer · Rekening bank → Tunai · 09.00");
+    expect(groupRows([row])[0].sum).toBe("");
+  });
+
+  it("filter jenis Transfer dibaca dari URL ?type=tf dan dikirim ke backend sebagai type transfer", () => {
+    const filters = parseTransactionFilters({ type: "tf" }, NOW);
+    expect(filters.type).toBe("tf");
+    expect(toTransactionFilter(filters, NOW).type).toBe("transfer");
+  });
+
   it("menghitung ringkasan masuk, keluar, dan selisih", () => {
     expect(toSummaryStrip({ totalIncome: 7_700_000, totalExpense: 647_500, netCashflow: 7_052_500 })).toEqual({
       totalIn: "Rp 7.700.000",

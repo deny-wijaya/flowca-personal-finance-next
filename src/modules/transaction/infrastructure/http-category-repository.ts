@@ -4,14 +4,14 @@ import type { HttpClient } from "@/shared/infrastructure/http/http-client";
 import { HttpError } from "@/shared/infrastructure/http/http-error";
 import type { Category, NewCategory } from "../domain/category";
 import type { CategoryRepository } from "../domain/category-repository";
-import type { TransactionType } from "../domain/transaction";
+import type { CategoryType } from "../domain/category";
 import { categoryDtoSchema, toCategory } from "./category-dto";
 
 /** Kategori dari backend: GET dan POST /categories. */
 export class HttpCategoryRepository implements CategoryRepository {
   constructor(private readonly http: HttpClient) {}
 
-  async list(filter: { type?: TransactionType }, page: PageRequest): Promise<Page<Category>> {
+  async list(filter: { type?: CategoryType }, page: PageRequest): Promise<Page<Category>> {
     const result = await this.http.requestPage("/categories", {
       query: { type: filter.type, limit: page.limit, cursor: page.cursor },
       schema: categoryDtoSchema,
