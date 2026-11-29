@@ -46,8 +46,9 @@ function MobileDashboard({ vm }: { vm: DashboardVM }) {
               Lihat semua
             </Link>
           </div>
+          {/* overflow-hidden: latar baris transaksi tidak boleh keluar dari sudut kartu yang membulat. */}
           {vm.recentMobile.length > 0 ? (
-            <Card as="div" elevation={2}>
+            <Card as="div" elevation={2} className="overflow-hidden">
               <TransactionRowList>
                 {vm.recentMobile.map((row) => (
                   <li key={row.id}>

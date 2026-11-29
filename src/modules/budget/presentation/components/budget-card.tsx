@@ -5,11 +5,12 @@ import { cn } from "@/shared/lib/cn";
 import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
 import { CategoryTile } from "@/shared/ui/primitives/category-tile";
-import { fieldVariants } from "@/shared/ui/primitives/field.variants";
+import { fieldMessageClass, fieldVariants } from "@/shared/ui/primitives/field.variants";
 import { Icon } from "@/shared/ui/primitives/icon";
 import { MoneyInput } from "@/shared/ui/primitives/money-input";
 import { PixelProgress } from "@/shared/ui/primitives/pixel-progress";
-import { deleteBudgetAction, setBudgetAction } from "../actions";
+import { Select } from "@/shared/ui/primitives/select";
+import { createCategoryBudgetAction, deleteBudgetAction, setBudgetAction } from "../actions";
 import type { BudgetRowVM } from "../view-models/budget-view-model";
 
 /**
@@ -83,15 +84,21 @@ export function BudgetCard({ row }: { row: BudgetRowVM }) {
   );
 }
 
-/** "Tambah anggaran kategori": pilih kategori pengeluaran yang belum dianggarkan, lalu isi batasnya. */
+/** Nilai khusus di dropdown kategori untuk pilihan "+ Kategori baru". Bukan id kategori. */
+const NEW_CATEGORY = "__new__";
+
+/**
+ * "Tambah anggaran kategori" di menu Anggaran: pilih kategori pengeluaran yang belum dianggarkan, atau pilih
+ * "+ Kategori baru" lalu ketik namanya, kemudian isi batasnya. Kategori baru langsung muncul juga di form Tambah transaksi.
+ */
 export function AddBudget({ categories }: { categories: { id: string; name: string }[] }) {
   const [open, setOpen] = useState(false);
   const [categoryId, setCategoryId] = useState("");
+  const [newName, setNewName] = useState("");
   const [amount, setAmount] = useState("");
-  const [error, setError] = useState<string>();
+  const [errors, setErrors] = useState<{ name?: string; amount?: string }>({});
   const [pending, startTransition] = useTransition();
-
-  if (categories.length === 0) return null;
+  const creating = categoryId === NEW_CATEGORY;
 
   if (!open) {
     return (
@@ -99,7 +106,8 @@ export function AddBudget({ categories }: { categories: { id: string; name: stri
         type="button"
         onClick={() => {
           setOpen(true);
-          setCategoryId(categories[0]?.id ?? "");
+          // Kalau semua kategori sudah punya anggaran, form langsung siap untuk kategori baru.
+          setCategoryId(categories[0]?.id ?? NEW_CATEGORY);
         }}
         className="fc-press flex h-12.5 cursor-pointer items-center justify-center gap-2 rounded-xl border-3 border-dashed border-ink bg-transparent font-body text-15 font-bold text-ink"
       >
@@ -109,41 +117,68 @@ export function AddBudget({ categories }: { categories: { id: string; name: stri
     );
   }
 
+  function close() {
+    setOpen(false);
+    setNewName("");
+    setAmount("");
+    setErrors({});
+  }
+
   function save() {
     startTransition(async () => {
-      const result = await setBudgetAction(categoryId, amount);
+      const result = creating ? await createCategoryBudgetAction(newName, amount) : await setBudgetAction(categoryId, amount);
       if (result.status === "error") {
-        setError(result.message);
+        setErrors(result.field === "name" ? { name: result.message } : { amount: result.message });
         return;
       }
-      setOpen(false);
-      setAmount("");
-      setError(undefined);
+      close();
     });
   }
 
   return (
     <section aria-label="Tambah anggaran kategori" className="flex flex-col gap-3 rounded-xl border-3 border-dashed border-ink bg-paper p-3.5">
-      <label className="flex flex-col gap-1.5 text-13 font-bold">
-        Kategori
-        <select
-          value={categoryId}
-          onChange={(event) => setCategoryId(event.target.value)}
-          className={fieldVariants({ size: 46, className: "px-2.5" })}
-        >
-          {categories.map((category) => (
-            <option key={category.id} value={category.id}>
-              {category.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <MoneyInput id="new-budget-amount" label="Batas per bulan" tone="pink" value={amount} onValueChange={setAmount} error={error} />
+      <Select
+        label="Kategori pengeluaran"
+        value={categoryId}
+        options={[...categories.map((category) => ({ value: category.id, label: category.name })), { value: NEW_CATEGORY, label: "Kategori baru", icon: "plus" }]}
+        onValueChange={(next) => {
+          setCategoryId(next);
+          setErrors({});
+        }}
+      />
+      {creating && (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="new-budget-category" className="text-13 font-bold">
+            Nama kategori baru
+          </label>
+          <input
+            id="new-budget-category"
+            type="text"
+            maxLength={30}
+            value={newName}
+            placeholder="Misal: Kos"
+            autoFocus
+            aria-invalid={errors.name ? true : undefined}
+            aria-describedby={errors.name ? "new-budget-category-error" : undefined}
+            onChange={(event) => {
+              setNewName(event.target.value);
+              setErrors({});
+            }}
+            className={fieldVariants({ size: 46, invalid: Boolean(errors.name), className: "px-3.5" })}
+          />
+          {errors.name && (
+            <div id="new-budget-category-error" role="alert" className={cn(fieldMessageClass, "text-danger")}>
+              {errors.name}
+            </div>
+          )}
+        </div>
+      )}
+      <MoneyInput id="new-budget-amount" label="Batas per bulan" tone="pink" value={amount} onValueChange={setAmount} error={errors.amount} />
       <div className="flex gap-2">
         <Button tone="orange" size={44} font="body-xs" loading={pending} onClick={save}>
           Simpan anggaran
         </Button>
-        <Button tone="paper" size={44} font="body-xs" disabled={pending} onClick={() => setOpen(false)}>
+        <Button tone="paper" size={44} font="body-xs" disabled={pending} onClick={close}>
           Batal
         </Button>
       </div>

@@ -83,6 +83,7 @@ const ICONS = {
   },
   "chevron-left": { d: <path d="M15 5l-7 7 7 7" />, stroke: 3, cap: "square" },
   "chevron-right": { d: <path d="M9 5l7 7-7 7" />, stroke: 3, cap: "square" },
+  "chevron-down": { d: <path d="M5 9l7 7 7-7" />, stroke: 3, cap: "square" },
   eye: {
     d: (
       <>

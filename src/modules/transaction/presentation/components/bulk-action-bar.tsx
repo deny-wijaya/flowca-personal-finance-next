@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { cn } from "@/shared/lib/cn";
+import { Select } from "@/shared/ui/primitives/select";
 import { bulkEditTransactionsAction } from "../actions";
 import { categoryOptionLabel, type CategoryOptionVM, type Direction } from "../view-models/transaction-view-model";
 
@@ -98,22 +99,20 @@ export function BulkActionBar({ selected, categories, accounts, onDone, onCancel
 
         {(mode === "category" || mode === "account") && (
           <>
-            <label className="flex items-center gap-2 text-14 font-semibold">
-              {mode === "category" ? "Kategori baru" : "Pindah ke akun"}
-              <select
-                value={target}
-                onChange={(event) => setTarget(event.target.value)}
-                className="h-10 rounded-md border-2 border-cream bg-ink px-2 font-body text-14 text-cream"
-              >
-                {(mode === "category" ? categoryChoices.map((c) => ({ id: c.id, label: categoryOptionLabel(c) })) : accounts.map((a) => ({ id: a.id, label: a.name }))).map(
-                  (option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.label}
-                    </option>
-                  ),
-                )}
-              </select>
-            </label>
+            <Select
+              label={mode === "category" ? "Kategori baru" : "Pindah ke akun"}
+              layout="inline"
+              size={40}
+              tone="dark"
+              labelClassName="text-14 font-semibold"
+              value={target}
+              options={
+                mode === "category"
+                  ? categoryChoices.map((c) => ({ value: c.id, label: categoryOptionLabel(c) }))
+                  : accounts.map((a) => ({ value: a.id, label: a.name }))
+              }
+              onValueChange={setTarget}
+            />
             <BarButton tone="accent" loading={pending} disabled={!target} onClick={run}>
               Terapkan
             </BarButton>
