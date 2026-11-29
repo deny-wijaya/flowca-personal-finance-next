@@ -11,7 +11,7 @@ import type { AuthGateway } from "@/modules/auth/domain/auth-gateway";
 import { HttpAuthGateway } from "@/modules/auth/infrastructure/http-auth-gateway";
 import { MockAuthGateway } from "@/modules/auth/infrastructure/mock-auth-gateway";
 import { GetBudgetOverview } from "@/modules/budget/application/get-budget-overview";
-import { DeleteBudget, SetBudget } from "@/modules/budget/application/set-budget";
+import { CreateCategoryBudget, DeleteBudget, SetBudget } from "@/modules/budget/application/set-budget";
 import type { BudgetRepository } from "@/modules/budget/domain/budget";
 import { HttpBudgetRepository } from "@/modules/budget/infrastructure/http-budget-repository";
 import { InMemoryBudgetRepository } from "@/modules/budget/infrastructure/in-memory-budget-repository";
@@ -126,6 +126,7 @@ export const container = {
   getBudgetOverview: () => new GetBudgetOverview(getBudgetRepository(), getTransactionRepository()),
   setBudget: () => new SetBudget(getBudgetRepository()),
   deleteBudget: () => new DeleteBudget(getBudgetRepository()),
+  createCategoryBudget: () => new CreateCategoryBudget(new CreateCategory(getCategoryRepository()), getBudgetRepository()),
 
   auth: () => new AuthUseCases(getAuthGateway()),
 

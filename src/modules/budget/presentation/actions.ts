@@ -6,7 +6,7 @@ import { ValidationError } from "@/shared/domain/errors";
 import { HttpError } from "@/shared/infrastructure/http/http-error";
 import { parseThousands } from "@/shared/lib/format";
 
-export type BudgetActionResult = { status: "success" } | { status: "error"; message: string };
+export type BudgetActionResult = { status: "success" } | { status: "error"; message: string; field?: "name" | "amount" };
 
 /**
  * Server Action untuk menyimpan anggaran satu kategori di menu Anggaran, dari kotak ubah nominal di kartu
@@ -24,6 +24,22 @@ export async function setBudgetAction(categoryId: string, amount: string): Promi
   return { status: "success" };
 }
 
+/**
+ * Server Action untuk "Simpan anggaran" saat pilihan "+ Kategori baru" dipakai di form "Tambah anggaran kategori".
+ * Membuat kategori pengeluaran baru, lalu menyimpan batasnya. Kategori ini langsung muncul juga di form Tambah transaksi.
+ */
+export async function createCategoryBudgetAction(name: string, amount: string): Promise<BudgetActionResult> {
+  try {
+    await container.createCategoryBudget().execute(String(name ?? ""), parseThousands(String(amount ?? "")));
+  } catch (error) {
+    // Kalau kategorinya sudah tersimpan tapi anggarannya gagal, kategori itu tetap perlu muncul di dropdown.
+    revalidatePath("/", "layout");
+    return toError(error, "[createCategoryBudgetAction]");
+  }
+  revalidatePath("/", "layout");
+  return { status: "success" };
+}
+
 /** Server Action untuk tombol Hapus di kartu anggaran. Transaksi di kategori itu tidak ikut terhapus. */
 export async function deleteBudgetAction(categoryId: string): Promise<BudgetActionResult> {
   try {
@@ -36,7 +52,10 @@ export async function deleteBudgetAction(categoryId: string): Promise<BudgetActi
 }
 
 function toError(error: unknown, tag: string): BudgetActionResult {
-  if (error instanceof ValidationError) return { status: "error", message: error.message };
+  if (error instanceof ValidationError) {
+    const field = error.field === "name" || error.field === "amount" ? error.field : undefined;
+    return { status: "error", message: error.message, field };
+  }
   if (error instanceof HttpError) {
     console.error(tag, error.status, error.code, error.message);
     return { status: "error", message: "Server sedang bermasalah, coba lagi nanti." };
