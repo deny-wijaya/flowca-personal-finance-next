@@ -15,7 +15,6 @@ export type TransactionsScreenVM = {
   /** Halaman pertama dari GET /transactions. Halaman berikutnya dimuat lewat tombol "Muat lebih banyak". */
   firstPage: TransactionFirstPage;
   /** Jumlah semua transaksi bulan ini, dari GET /summary. */
-  totalCount: number;
   /** Kategori bawaan dan kustom dari GET /categories, untuk filter Kategori. */
   categories: CategoryOptionVM[];
   /** Akun dari GET /accounts, untuk filter Akun. */
@@ -65,7 +64,6 @@ export function TransactionsScreen({ vm }: { vm: TransactionsScreenVM }) {
         <TransactionTable
           filters={vm.filters}
           firstPage={vm.firstPage}
-          totalCount={vm.totalCount}
           categories={vm.categories}
           accounts={vm.accounts}
           monthLabel={vm.monthNav.label}

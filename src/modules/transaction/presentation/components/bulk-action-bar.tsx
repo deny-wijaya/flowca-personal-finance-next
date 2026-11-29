@@ -31,6 +31,8 @@ export function BulkActionBar({ selected, categories, accounts, onDone, onCancel
 
   const count = selected.length;
   const directions = new Set(selected.map((row) => row.direction));
+  // Transfer tidak punya kategori dan punya dua akun, jadi backend menolak Ubah kategori dan Pindah akun untuknya.
+  const hasTransfer = directions.has("transfer");
   // Kategori harus cocok dengan jenis setiap transaksi, jadi hanya bisa diubah kalau jenisnya seragam.
   const sameType = directions.size === 1;
   const categoryType = directions.has("in") ? "income" : "expense";
@@ -68,12 +70,12 @@ export function BulkActionBar({ selected, categories, accounts, onDone, onCancel
           <>
             <BarButton
               onClick={() => open("category")}
-              disabled={!sameType}
+              disabled={!sameType || hasTransfer}
               title={sameType ? undefined : "Pilih transaksi dengan jenis yang sama (semua pengeluaran atau semua pemasukan)"}
             >
               Ubah kategori
             </BarButton>
-            <BarButton onClick={() => open("account")} disabled={accounts.length === 0}>
+            <BarButton onClick={() => open("account")} disabled={accounts.length === 0 || hasTransfer}>
               Pindah akun
             </BarButton>
             <BarButton tone="danger" onClick={() => open("delete")}>
@@ -122,7 +124,10 @@ export function BulkActionBar({ selected, categories, accounts, onDone, onCancel
           </>
         )}
       </div>
-      {!sameType && mode === "idle" && (
+      {hasTransfer && mode === "idle" && (
+        <div className="text-12 text-cream/80">Transfer ikut dipilih, jadi hanya bisa dihapus. Ubah transfer satu per satu lewat barisnya.</div>
+      )}
+      {!sameType && !hasTransfer && mode === "idle" && (
         <div className="text-12 text-cream/80">Ubah kategori hanya bisa untuk transaksi berjenis sama. Yang dipilih campuran pemasukan dan pengeluaran.</div>
       )}
       {error && (

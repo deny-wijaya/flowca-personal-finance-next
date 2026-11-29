@@ -10,10 +10,13 @@ export const transactionDtoSchema = z.object({
   id: z.string(),
   type: z.enum(TRANSACTION_TYPES),
   amount: z.number().int(),
-  category_id: z.string(),
-  category: z.string(),
+  // null untuk transfer, yang tidak memakai kategori.
+  category_id: z.string().nullish(),
+  category: z.string().nullish(),
   note: z.string().nullish(),
   account_id: z.string().nullish(),
+  // Hanya terisi untuk transfer.
+  to_account_id: z.string().nullish(),
   occurred_at: z.iso.datetime({ offset: true }),
 });
 
@@ -47,21 +50,27 @@ export function toTransaction(dto: TransactionDto): Transaction {
     id: dto.id,
     type: dto.type,
     amount: dto.amount,
-    categoryId: dto.category_id,
-    category: dto.category,
+    categoryId: dto.category_id ?? undefined,
+    category: dto.category ?? undefined,
     note: dto.note ?? undefined,
     accountId: dto.account_id ?? undefined,
+    toAccountId: dto.to_account_id ?? undefined,
     occurredAt: new Date(dto.occurred_at),
   };
 }
 
+/**
+ * Body POST dan PATCH /transactions. Field yang tidak dipakai jenis ini dikirim null, bukan dihilangkan:
+ * saat pengeluaran diubah menjadi transfer lewat PATCH, category_id: null mengosongkan kategori lamanya.
+ */
 export function toCreateTransactionBody(input: NewTransaction) {
   return {
     type: input.type,
     amount: input.amount,
-    category_id: input.categoryId,
+    category_id: input.categoryId ?? null,
     note: input.note ?? null,
     account_id: input.accountId ?? null,
+    to_account_id: input.toAccountId ?? null,
     occurred_at: input.occurredAt.toISOString(),
   };
 }

@@ -1,6 +1,6 @@
 import type { Category } from "../domain/category";
 import type { CategoryRepository } from "../domain/category-repository";
-import type { TransactionType } from "../domain/transaction";
+import type { CategoryType } from "../domain/category";
 
 /** Batas per halaman saat mengambil kategori. Biasanya semua kategori muat di satu halaman. */
 const CATEGORY_PAGE_LIMIT = 100;
@@ -13,7 +13,7 @@ const CATEGORY_PAGE_LIMIT = 100;
 export class ListCategories {
   constructor(private readonly repository: CategoryRepository) {}
 
-  async execute(type?: TransactionType): Promise<Category[]> {
+  async execute(type?: CategoryType): Promise<Category[]> {
     const all: Category[] = [];
     let cursor: string | undefined;
     do {
