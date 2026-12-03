@@ -2,16 +2,15 @@ import Link from "next/link";
 import { PrototypeBanner } from "@/shared/ui/layout/prototype-banner";
 import { Icon, type IconName } from "@/shared/ui/primitives/icon";
 import { Koko } from "@/shared/ui/primitives/koko";
-import { ButtonLink } from "@/shared/ui/primitives/button";
 import type { GoogleCallbackResult } from "../../domain/auth-gateway";
 import { AuthCallbackProgress } from "../components/auth-callback-progress";
 import { AuthColumn, AuthTopBar } from "../components/auth-parts";
 import { ForgotPasswordFlow } from "../components/forgot-password-flow";
-import { EnvelopeArt, LockArt } from "../components/illustrations";
+import { EnvelopeArt } from "../components/illustrations";
 import { LoginForm } from "../components/login-form";
 import { OnboardingFlow } from "../components/onboarding-flow";
 import { RegisterForm } from "../components/register-form";
-import { ResetPasswordForm } from "../components/reset-password-form";
+import { ResetLinkExpired, ResetPasswordForm } from "../components/reset-password-form";
 
 /**
  * Layar auth. Semua komponen murni: data & flag mode prototipe datang dari page.
@@ -127,7 +126,7 @@ export function ForgotPasswordScreen({ prototype }: PrototypeProps) {
         <div className="flex justify-center pt-3">
           <EnvelopeArt />
         </div>
-        <ForgotPasswordFlow />
+        <ForgotPasswordFlow prototype={prototype} />
       </AuthColumn>
     </div>
   );
@@ -144,21 +143,7 @@ export function ResetPasswordScreen({ prototype, vm }: PrototypeProps & { vm: Re
         {vm.status === "valid" ? (
           <ResetPasswordForm token={vm.token} email={vm.email} />
         ) : (
-          <>
-            <div className="flex justify-center pt-2">
-              <LockArt tone="coral" />
-            </div>
-            <div role="alert" className="flex flex-col gap-2 text-center">
-              <h1 className="m-0 font-display text-28 font-bold">Link sudah kedaluwarsa</h1>
-              <p className="m-0 text-15 leading-[1.45] text-ink-600">Demi keamanan, link reset hanya berlaku 30 menit dan sekali pakai. Minta link baru, ya.</p>
-            </div>
-            <ButtonLink href="/forgot-password" tone="cyan" block>
-              Minta link baru
-            </ButtonLink>
-            <Link href="/login" className="py-2.5 text-center text-15 font-bold">
-              Kembali ke login
-            </Link>
-          </>
+          <ResetLinkExpired />
         )}
       </AuthColumn>
     </div>

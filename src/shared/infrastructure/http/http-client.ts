@@ -75,7 +75,7 @@ export class HttpClient {
   }
 
   /**
-   * Request yang sukses dibalas 204 tanpa body, misalnya DELETE (API-CONTRACT.md bagian 3).
+   * Request yang sukses dibalas tanpa body: 204 (misalnya DELETE) atau 202 (permintaan email reset password).
    * `request` tidak bisa dipakai di sini karena ia mewajibkan body `{ data }`.
    */
   async requestNoContent(path: string, options: Omit<RequestOptions<z.ZodType>, "schema">): Promise<void> {

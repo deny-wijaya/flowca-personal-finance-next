@@ -2,14 +2,14 @@ import { ValidationError } from "@/shared/domain/errors";
 import type { HttpClient } from "@/shared/infrastructure/http/http-client";
 import { HttpError } from "@/shared/infrastructure/http/http-error";
 import type { AccessTokenStore } from "@/shared/infrastructure/session/access-token-cookie";
-import type { AuthGateway, PasswordSignInResult } from "../domain/auth-gateway";
+import type { AuthGateway, PasswordSignInResult, ResetPasswordResult, ResetTokenStatus } from "../domain/auth-gateway";
 import type { UserProfile } from "../domain/user";
-import { accessTokenDtoSchema, toFieldMessages, toRegisterBody, toUserProfile, userDtoSchema } from "./user-dto";
+import { accessTokenDtoSchema, resetTokenDtoSchema, toFieldMessages, toRegisterBody, toUserProfile, userDtoSchema } from "./user-dto";
 
 /**
  * Gateway auth yang memanggil backend (dipakai saat AUTH_MODE=api).
- * Register, login dengan email, profil user, dan keluar sudah memakai backend. Method lain (Google,
- * reset password) diteruskan ke `fallback` (gateway tiruan) sampai endpoint-nya dibuat.
+ * Register, login dengan email, profil user, keluar, dan lupa/reset password sudah memakai backend.
+ * Masuk dengan Google masih diteruskan ke `fallback` (gateway tiruan) sampai endpoint-nya dibuat.
  */
 export class HttpAuthGateway implements AuthGateway {
   constructor(
@@ -76,14 +76,43 @@ export class HttpAuthGateway implements AuthGateway {
   completeGoogleCallback(input: { code?: string; state?: string; error?: string }) {
     return this.fallback.completeGoogleCallback(input);
   }
-  requestPasswordReset(email: string) {
-    return this.fallback.requestPasswordReset(email);
+
+  /**
+   * Tombol "Kirim link reset" dan "Kirim ulang email" di layar Lupa password.
+   * Backend selalu membalas 202, baik email terdaftar maupun tidak (API-CONTRACT.md bagian 4.13).
+   * Format email salah (400) dan terlalu banyak permintaan (429) menjadi ValidationError untuk form.
+   */
+  async requestPasswordReset(email: string): Promise<void> {
+    try {
+      await this.http.requestNoContent("/auth/password-reset/request", { method: "POST", body: { email } });
+    } catch (error) {
+      throw toFormError(error);
+    }
   }
-  verifyResetToken(token: string) {
-    return this.fallback.verifyResetToken(token);
+
+  /** Dipanggil saat link reset dari email dibuka (halaman /reset-password?token=...). */
+  async verifyResetToken(token: string): Promise<ResetTokenStatus> {
+    // Link tanpa token tidak perlu dikirim ke backend, hasilnya pasti tidak berlaku.
+    if (!token) return { status: "expired" };
+    try {
+      const dto = await this.http.request("/auth/password-reset/verify", { method: "POST", body: { token }, schema: resetTokenDtoSchema });
+      return { status: "valid", email: dto.email };
+    } catch (error) {
+      if (isInvalidResetToken(error)) return { status: "expired" };
+      throw error;
+    }
   }
-  resetPassword(input: { token: string; password: string }) {
-    return this.fallback.resetPassword(input);
+
+  /** Tombol "Simpan password" di layar Reset password. Setelah berhasil, semua sesi lama dikeluarkan backend. */
+  async resetPassword(input: { token: string; password: string }): Promise<ResetPasswordResult> {
+    try {
+      await this.http.requestNoContent("/auth/password-reset/confirm", { method: "POST", body: input });
+      return "done";
+    } catch (error) {
+      // Link habis saat form sedang diisi (lewat 30 menit, atau sudah dipakai di tab lain).
+      if (isInvalidResetToken(error)) return "expired";
+      throw toFormError(error);
+    }
   }
 }
 
@@ -110,6 +139,10 @@ function toFormError(error: unknown): unknown {
   // supaya user tetap di layar Login atau Daftar dan bisa mencoba lagi.
   if (error.status >= 500) return new ValidationError("Server sedang bermasalah. Coba lagi sebentar lagi.", "form");
   return error;
+}
+
+function isInvalidResetToken(error: unknown): boolean {
+  return error instanceof HttpError && error.code === "INVALID_RESET_TOKEN";
 }
 
 /** Nama field backend menjadi nama field di form Daftar ("terms_accepted" ditampilkan di bawah centang "terms"). */
