@@ -28,6 +28,9 @@ export function toRegisterBody(input: { name: string; email: string; password: s
 }
 
 /** Response `POST /auth/login`. */
+/** Response POST /auth/password-reset/verify (API-CONTRACT.md bagian 4.13). */
+export const resetTokenDtoSchema = z.object({ email: z.string() });
+
 export const accessTokenDtoSchema = z.object({
   access_token: z.string().min(1),
   expires_in: z.number().int().positive(),

@@ -222,3 +222,71 @@ describe("HttpAuthGateway.updateName", () => {
     expect(error).toMatchObject({ field: "name", message: "Nama wajib diisi" });
   });
 });
+
+describe("HttpAuthGateway lupa dan reset password", () => {
+  const invalidToken = {
+    error: { code: "INVALID_RESET_TOKEN", message: "Link reset sudah kedaluwarsa atau sudah dipakai. Minta link baru, ya." },
+  };
+
+  it("requestPasswordReset mengirim POST /auth/password-reset/request dan menerima 202 tanpa body", async () => {
+    const { fetchMock, gateway } = setup(async () => new Response(null, { status: 202 }));
+    await gateway.requestPasswordReset("rani@email.com");
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe("https://api.example.test/api/v1/auth/password-reset/request");
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual({ email: "rani@email.com" });
+  });
+
+  it("requestPasswordReset: 429 menjadi pesan di field form", async () => {
+    const { gateway } = setup(async () =>
+      jsonResponse({ error: { code: "TOO_MANY_REQUESTS", message: "Terlalu banyak permintaan reset password. Coba lagi nanti." } }, 429),
+    );
+    const error = await errorOf(gateway.requestPasswordReset("rani@email.com"));
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error).toMatchObject({ field: "form", message: "Terlalu banyak permintaan reset password. Coba lagi nanti." });
+  });
+
+  it("verifyResetToken: 200 menjadi valid dengan email pemilik token", async () => {
+    const { fetchMock, gateway } = setup(async () => jsonResponse({ data: { email: "rani@email.com" } }));
+    expect(await gateway.verifyResetToken("token-asli")).toEqual({ status: "valid", email: "rani@email.com" });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe("https://api.example.test/api/v1/auth/password-reset/verify");
+    expect(JSON.parse(String(init?.body))).toEqual({ token: "token-asli" });
+  });
+
+  it("verifyResetToken: INVALID_RESET_TOKEN menjadi expired, dan token kosong tidak dikirim ke backend", async () => {
+    const { fetchMock, gateway } = setup(async () => jsonResponse(invalidToken, 400));
+    expect(await gateway.verifyResetToken("token-lama")).toEqual({ status: "expired" });
+    expect(await gateway.verifyResetToken("")).toEqual({ status: "expired" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("resetPassword: 204 menjadi done", async () => {
+    const { fetchMock, gateway } = setup(async () => new Response(null, { status: 204 }));
+    expect(await gateway.resetPassword({ token: "token-asli", password: "passwordBaru99" })).toBe("done");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe("https://api.example.test/api/v1/auth/password-reset/confirm");
+    expect(JSON.parse(String(init?.body))).toEqual({ token: "token-asli", password: "passwordBaru99" });
+  });
+
+  it("resetPassword: INVALID_RESET_TOKEN menjadi expired, aturan password (400) menjadi ValidationError", async () => {
+    const expired = setup(async () => jsonResponse(invalidToken, 400));
+    expect(await expired.gateway.resetPassword({ token: "token-lama", password: "passwordBaru99" })).toBe("expired");
+
+    const weak = setup(async () =>
+      jsonResponse(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Password harus mengandung huruf dan angka",
+            details: { fieldErrors: { password: ["Password harus mengandung huruf dan angka"] } },
+          },
+        },
+        400,
+      ),
+    );
+    const error = await errorOf(weak.gateway.resetPassword({ token: "token-asli", password: "tanpaangka" }));
+    expect(error).toMatchObject({ field: "password", message: "Password harus mengandung huruf dan angka" });
+  });
+});

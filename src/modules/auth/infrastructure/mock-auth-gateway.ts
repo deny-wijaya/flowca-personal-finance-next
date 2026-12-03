@@ -1,4 +1,4 @@
-import type { AuthGateway, GoogleCallbackResult, GoogleSignInResult, ResetTokenStatus } from "../domain/auth-gateway";
+import type { AuthGateway, GoogleCallbackResult, GoogleSignInResult, ResetPasswordResult, ResetTokenStatus } from "../domain/auth-gateway";
 import type { UserProfile } from "../domain/user";
 
 const DEMO_USER: UserProfile = { id: "user-rani", name: "Rani Putri", email: "rani.putri@gmail.com", signInMethod: "google" };
@@ -65,8 +65,9 @@ export class MockAuthGateway implements AuthGateway {
     return token === "expired" ? { status: "expired" } : { status: "valid", email: "rani@email.com" };
   }
 
-  async resetPassword() {
+  async resetPassword(): Promise<ResetPasswordResult> {
     await this.wait();
+    return "done";
   }
 
   async signOut() {}

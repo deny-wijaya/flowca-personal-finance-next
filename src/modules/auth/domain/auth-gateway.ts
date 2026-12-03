@@ -4,6 +4,8 @@ export type PasswordSignInResult = { status: "signed-in" } | { status: "prototyp
 export type GoogleSignInResult = "success" | "cancelled" | "error";
 export type GoogleCallbackResult = "newUser" | "returning" | "cancelled" | "error";
 export type ResetTokenStatus = { status: "valid"; email: string } | { status: "expired" };
+/** "expired": link reset sudah kedaluwarsa atau sudah dipakai, termasuk kalau habis saat form sedang diisi. */
+export type ResetPasswordResult = "done" | "expired";
 
 /**
  * Port autentikasi. Implementasi sekarang masih tiruan (mode prototipe);
@@ -19,6 +21,6 @@ export interface AuthGateway {
   updateName(name: string): Promise<UserProfile>;
   requestPasswordReset(email: string): Promise<void>;
   verifyResetToken(token: string): Promise<ResetTokenStatus>;
-  resetPassword(input: { token: string; password: string }): Promise<void>;
+  resetPassword(input: { token: string; password: string }): Promise<ResetPasswordResult>;
   signOut(): Promise<void>;
 }

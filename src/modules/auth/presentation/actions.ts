@@ -17,7 +17,7 @@ export type FieldErrors = Partial<Record<string, string>>;
 export type SignInState = { status: "idle" } | { status: "prototype" } | { status: "error"; fieldErrors: FieldErrors };
 export type RegisterState = { status: "idle" } | { status: "success"; firstName: string } | { status: "error"; fieldErrors: FieldErrors };
 export type ForgotState = { status: "idle" } | { status: "sent"; email: string } | { status: "error"; fieldErrors: FieldErrors };
-export type ResetState = { status: "idle" } | { status: "done" } | { status: "error"; fieldErrors: FieldErrors };
+export type ResetState = { status: "idle" } | { status: "done" } | { status: "expired" } | { status: "error"; fieldErrors: FieldErrors };
 
 function text(formData: FormData, key: string) {
   return String(formData.get(key) ?? "");
@@ -94,8 +94,15 @@ export async function requestPasswordResetAction(_prev: ForgotState, formData: F
   }
 }
 
-export async function resendPasswordResetAction(email: string) {
-  await container.auth().requestPasswordReset(email);
+/** Tombol "Kirim ulang email". Mengembalikan pesan error untuk ditampilkan, atau undefined kalau berhasil. */
+export async function resendPasswordResetAction(email: string): Promise<string | undefined> {
+  try {
+    await container.auth().requestPasswordReset(email);
+    return undefined;
+  } catch (error) {
+    const errors = toFieldErrors(error);
+    return errors.form ?? errors.email;
+  }
 }
 
 export async function resetPasswordAction(_prev: ResetState, formData: FormData): Promise<ResetState> {
@@ -106,8 +113,8 @@ export async function resetPasswordAction(_prev: ResetState, formData: FormData)
   if (confirm !== password) return { status: "error", fieldErrors: { confirm: "Kedua password belum sama." } };
 
   try {
-    await container.auth().resetPassword({ token: text(formData, "token"), password });
-    return { status: "done" };
+    const result = await container.auth().resetPassword({ token: text(formData, "token"), password });
+    return { status: result };
   } catch (error) {
     const errors = toFieldErrors(error);
     return { status: "error", fieldErrors: { confirm: errors.password ?? errors.form } };
