@@ -67,6 +67,8 @@ function getHttpClient() {
     onUnauthorized: () => redirect("/auth/expired"),
     // IP browser dari request yang masuk ke Next (alamat pertama di X-Forwarded-For), diteruskan ke backend.
     getClientIp: async () => (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || undefined,
+    // Di Vercel, IP browser juga dikirim di X-Client-Ip bersama rahasia ini. Kosong di lokal.
+    proxySecret: env.API_PROXY_SECRET,
   });
 }
 

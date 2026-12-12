@@ -54,4 +54,33 @@ describe("HttpClient X-Forwarded-For", () => {
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(new Headers(init.headers).get("X-Forwarded-For")).toBe("203.0.113.10");
   });
+
+  it("mengirim X-Client-Ip dan X-Proxy-Secret saat proxySecret diisi (Vercel)", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ data: null }, 200));
+    vi.stubGlobal("fetch", fetchMock);
+    const http = new HttpClient({
+      baseUrl: "https://api.example.test/api/v1",
+      timeoutMs: 1_000,
+      getClientIp: async () => "203.0.113.10",
+      proxySecret: "rahasia-bersama-next-dan-express-minimal-32-karakter",
+    });
+
+    await http.request("/auth/login", { method: "POST", body: {}, schema: z.unknown() });
+
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const headers = new Headers(init.headers);
+    expect(headers.get("X-Client-Ip")).toBe("203.0.113.10");
+    expect(headers.get("X-Proxy-Secret")).toBe("rahasia-bersama-next-dan-express-minimal-32-karakter");
+  });
+
+  it("tidak mengirim X-Proxy-Secret saat proxySecret kosong (lokal)", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ data: null }, 200));
+    vi.stubGlobal("fetch", fetchMock);
+    const http = new HttpClient({ baseUrl: "https://api.example.test/api/v1", timeoutMs: 1_000, getClientIp: async () => "203.0.113.10" });
+
+    await http.request("/auth/login", { method: "POST", body: {}, schema: z.unknown() });
+
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(new Headers(init.headers).has("X-Proxy-Secret")).toBe(false);
+  });
 });

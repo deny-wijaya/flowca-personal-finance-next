@@ -18,6 +18,12 @@ export type HttpClientConfig = {
    * (5 gagal per menit per IP) akan mengunci semua user sekaligus.
    */
   getClientIp?: () => Promise<string | undefined>;
+  /**
+   * Rahasia bersama dengan backend (env API_PROXY_SECRET), untuk deploy di Vercel. Vercel menimpa
+   * X-Forwarded-For dengan IP server Next, jadi IP browser juga dikirim di X-Client-Ip, bersama
+   * X-Proxy-Secret sebagai bukti bahwa request datang dari server Next (API-CONTRACT.md bagian 4.2).
+   */
+  proxySecret?: string;
 };
 
 type QueryValue = string | number | boolean | undefined;
@@ -94,6 +100,10 @@ export class HttpClient {
 
     const clientIp = await this.config.getClientIp?.();
     if (clientIp) headers.set("X-Forwarded-For", clientIp);
+    if (clientIp && this.config.proxySecret) {
+      headers.set("X-Client-Ip", clientIp);
+      headers.set("X-Proxy-Secret", this.config.proxySecret);
+    }
 
     let response: Response;
     try {
