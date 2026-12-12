@@ -10,6 +10,9 @@ const spaceMono = Space_Mono({ variable: "--font-space-mono", subsets: ["latin"]
 export const metadata: Metadata = {
   title: { default: "Flowca", template: "%s · Flowca" },
   description: "Teman kecil untuk keuangan harianmu. Catat pemasukan, pengeluaran, dan anggaran bulanan.",
+  applicationName: "Flowca",
+  // iOS tidak sepenuhnya membaca manifest: tag ini yang membuat app dari Home Screen terbuka tanpa UI browser.
+  appleWebApp: { capable: true, title: "Flowca", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = { themeColor: "#FFF6E5" };
