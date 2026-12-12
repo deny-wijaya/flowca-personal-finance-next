@@ -7,7 +7,9 @@ import { ValidationError } from "@/shared/domain/errors";
 import type { QuickDraft } from "../domain/quick-draft";
 import { toDraftVM, type DraftVM } from "./view-models/draft-view-model";
 
-export type QuickReply = { kind: "draft"; drafts: QuickDraft[]; view: DraftVM; intro: string; note?: string } | { kind: "not-understood"; text: string };
+export type QuickReply =
+  | { kind: "draft"; drafts: QuickDraft[]; view: DraftVM; intro: string; note?: string; filledByAi: boolean }
+  | { kind: "not-understood"; text: string };
 
 async function loadAccounts() {
   const { accounts } = await container.getAccountBalances().execute();
@@ -19,33 +21,52 @@ const NO_ACCOUNT_REPLY: QuickReply = {
   text: "Kamu belum punya akun untuk mencatat transaksi. Tambahkan dulu di menu Akun, ya.",
 };
 
+const NEED_AMOUNT_REPLY: QuickReply = {
+  kind: "not-understood",
+  text: "Hmm, aku belum menangkap nominalnya. Berapa jumlahnya? Contoh: “bensin 30 ribu tunai”.",
+};
+
+const OFF_TOPIC_REPLY: QuickReply = {
+  kind: "not-understood",
+  text: "Aku cuma bisa bantu mencatat transaksi. Coba ketik seperti: “bensin 30 ribu tunai”.",
+};
+
+type UserAccount = Awaited<ReturnType<typeof loadAccounts>>[number];
+type UserCategory = Awaited<ReturnType<ReturnType<typeof container.listCategories>["execute"]>>[number];
+
 /**
- * Parser hanya menebak JENIS akun dari kalimat ("pakai qris" berarti bank, selain itu tunai).
- * Di sini tebakan itu diganti dengan akun milik user: akun pertama dengan jenis yang cocok,
- * atau akun pertama kalau tidak ada yang cocok.
+ * Draf dari backend sudah membawa id akun dan id kategori milik user, jadi yang perlu diisi hanya nama
+ * kategori untuk DraftCard. Draf dari parser regex (mode mock) hanya menebak JENIS akun ("pakai qris"
+ * berarti bank, selain itu tunai), jadi tebakan itu diganti akun pertama dengan jenis yang cocok.
  */
-function withUserAccounts(drafts: QuickDraft[], accounts: Awaited<ReturnType<typeof loadAccounts>>): QuickDraft[] {
+function withUserData(drafts: QuickDraft[], accounts: UserAccount[], categories: UserCategory[]): QuickDraft[] {
   return drafts.map((draft) => {
-    const match = accounts.find((account) => account.kind === draft.accountId) ?? accounts[0];
-    return { ...draft, accountId: match?.id ?? draft.accountId };
+    const account =
+      accounts.find((item) => item.id === draft.accountId) ?? accounts.find((item) => item.kind === draft.accountId) ?? accounts[0];
+    const category = categories.find((item) => item.id === draft.categoryId);
+    return { ...draft, accountId: account?.id ?? draft.accountId, category: category?.name ?? (draft.category || "Lainnya") };
   });
+}
+
+/** `filledByAi` menentukan label "diisi AI" di DraftCard. Draf dari regex atau nota tiruan tidak memakai label itu. */
+function draftReply(drafts: QuickDraft[], accounts: UserAccount[], intro: string, filledByAi: boolean, note?: string): QuickReply {
+  const view = toDraftVM(drafts, new Map(accounts.map((account) => [account.id, account.name])));
+  return { kind: "draft", drafts, view, intro, note, filledByAi };
 }
 
 /** Kalimat bebas -> draf transaksi yang perlu dikonfirmasi. */
 export async function parseQuickEntryAction(text: string): Promise<QuickReply> {
-  const drafts = await container.parseQuickEntry().execute(String(text).slice(0, 500));
-  if (drafts.length === 0) {
-    return { kind: "not-understood", text: "Hmm, aku belum menangkap nominalnya. Berapa jumlahnya? Contoh: “bensin 30 ribu tunai”." };
-  }
+  // Akun dicek lebih dulu: tanpa akun, draf tidak bisa disimpan, jadi kalimatnya tidak perlu dikirim ke AI.
   const accounts = await loadAccounts();
   if (accounts.length === 0) return NO_ACCOUNT_REPLY;
-  const resolved = withUserAccounts(drafts, accounts);
-  return {
-    kind: "draft",
-    drafts: resolved,
-    view: toDraftVM(resolved, new Map(accounts.map((account) => [account.id, account.name]))),
-    intro: drafts.length > 1 ? `Aku pisahkan jadi ${drafts.length} transaksi. Cek dulu, ya:` : "Ini yang aku tangkap. Sudah benar?",
-  };
+
+  const reading = await container.parseQuickEntry().execute(String(text).slice(0, 200));
+  if (reading.intent === "off_topic") return OFF_TOPIC_REPLY;
+  if (reading.intent === "need_amount" || reading.drafts.length === 0) return NEED_AMOUNT_REPLY;
+
+  const categories = await container.listCategories().execute();
+  const drafts = withUserData(reading.drafts, accounts, categories);
+  return draftReply(drafts, accounts, drafts.length > 1 ? `Aku pisahkan jadi ${drafts.length} transaksi. Cek dulu, ya:` : "Ini yang aku tangkap. Sudah benar?", reading.source === "ai");
 }
 
 /** Foto nota -> satu draf pengeluaran (pembaca nota masih tiruan). */
@@ -53,19 +74,15 @@ export async function readReceiptAction(): Promise<QuickReply> {
   const reading = await container.readReceipt().execute();
   const accounts = await loadAccounts();
   if (accounts.length === 0) return NO_ACCOUNT_REPLY;
-  const drafts = withUserAccounts([reading.draft], accounts);
-  return {
-    kind: "draft",
-    drafts,
-    view: toDraftVM(drafts, new Map(accounts.map((account) => [account.id, account.name]))),
-    intro: "Notanya terbaca. Totalnya aku catat sebagai satu pengeluaran:",
-    note: reading.note,
-  };
+  const categories = await container.listCategories().execute();
+  const drafts = withUserData([reading.draft], accounts, categories);
+  return draftReply(drafts, accounts, "Notanya terbaca. Totalnya aku catat sebagai satu pengeluaran:", false, reading.note);
 }
 
 const draftSchema = z.object({
   name: z.string().min(1).max(200),
   category: z.string().min(1),
+  categoryId: z.string().min(1),
   accountId: z.string().min(1),
   // Catat cepat hanya membuat pemasukan dan pengeluaran, belum transfer.
   type: z.enum(["income", "expense"]),

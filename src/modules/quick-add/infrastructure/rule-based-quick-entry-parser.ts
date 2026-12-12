@@ -1,8 +1,10 @@
-import type { QuickDraft, QuickEntryParser, ReceiptReader, ReceiptReading } from "../domain/quick-draft";
+import { defaultCategoryIdFor } from "@/modules/transaction/domain/category";
+import type { QuickDraft, QuickEntryParser, QuickEntryReading, ReceiptReader, ReceiptReading } from "../domain/quick-draft";
 
 /**
- * Parser tiruan berbasis aturan (regex), disalin dari simulasi di desain.
- * Nanti diganti implementasi AI asli tanpa mengubah use case maupun UI.
+ * Parser berbasis aturan (regex), disalin dari simulasi di desain. Dipakai saat DATA_SOURCE=mock.
+ * Saat DATA_SOURCE=api, Catat cepat memakai HttpQuickEntryParser (backend + Claude), dan backend
+ * memakai salinan parser ini sebagai cadangan.
  */
 const CATEGORY_RULES: [RegExp, string][] = [
   [/gaji/, "Gaji"],
@@ -44,6 +46,7 @@ export function parseOne(phrase: string): QuickDraft | undefined {
   return {
     name,
     category,
+    categoryId: defaultCategoryIdFor(type, category),
     accountId: BANK_HINT.test(lower) ? "bank" : "cash",
     type,
     amount,
@@ -52,12 +55,14 @@ export function parseOne(phrase: string): QuickDraft | undefined {
 }
 
 export class RuleBasedQuickEntryParser implements QuickEntryParser {
-  async parse(text: string): Promise<QuickDraft[]> {
-    return text
+  async parse(text: string): Promise<QuickEntryReading> {
+    const drafts = text
       // Koma di antara angka ("6,5jt") adalah desimal, bukan pemisah transaksi.
       .split(/(?<!\d),|,(?!\d)|;|\sdan\s|\sterus\s|\slalu\s/i)
       .map((part) => parseOne(part.trim()))
       .filter((draft): draft is QuickDraft => Boolean(draft));
+    // Regex tidak bisa mengenali kalimat di luar topik, jadi kalimat tanpa nominal selalu need_amount.
+    return { intent: drafts.length > 0 ? "transaction" : "need_amount", source: "rule", drafts };
   }
 }
 
@@ -65,7 +70,7 @@ export class RuleBasedQuickEntryParser implements QuickEntryParser {
 export class MockReceiptReader implements ReceiptReader {
   async read(): Promise<ReceiptReading> {
     return {
-      draft: { name: "Belanja di Toko Sumber Rezeki", category: "Belanja", accountId: "cash", type: "expense", amount: 87_500, day: "today" },
+      draft: { name: "Belanja di Toko Sumber Rezeki", category: "Belanja", categoryId: "cat_expense_belanja", accountId: "cash", type: "expense", amount: 87_500, day: "today" },
       note: "3 item terbaca: beras 5 kg, minyak goreng 2 L, sabun cuci. Metode bayar tidak tertulis, jadi aku pilih Tunai.",
     };
   }

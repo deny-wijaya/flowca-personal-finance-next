@@ -1,5 +1,4 @@
 import type { CreateTransaction } from "@/modules/transaction/application/create-transaction";
-import { defaultCategoryIdFor } from "@/modules/transaction/domain/category";
 import type { QuickDraft, QuickEntryParser, ReceiptReader } from "../domain/quick-draft";
 
 export class ParseQuickEntry {
@@ -7,7 +6,7 @@ export class ParseQuickEntry {
 
   execute(text: string) {
     const trimmed = text.trim();
-    return trimmed ? this.parser.parse(trimmed) : Promise.resolve([]);
+    return trimmed ? this.parser.parse(trimmed) : Promise.resolve({ intent: "need_amount" as const, source: "rule" as const, drafts: [] });
   }
 }
 
@@ -36,8 +35,7 @@ export class SaveQuickDrafts {
         await this.createTransaction.execute({
           type: draft.type,
           amount: draft.amount,
-          // Parser Catat cepat menebak nama kategori bawaan, misalnya "kopi" menjadi Makanan.
-          categoryId: defaultCategoryIdFor(draft.type, draft.category),
+          categoryId: draft.categoryId,
           note: draft.name,
           accountId: draft.accountId,
           occurredAt,
