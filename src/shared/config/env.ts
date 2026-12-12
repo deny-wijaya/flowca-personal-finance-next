@@ -16,6 +16,13 @@ const envSchema = z
     // "mock": autentikasi tiruan, layar auth & Catat cepat menampilkan pita MODE PROTOTIPE.
     // "api": register, login email, dan keluar memanggil backend; Google dan reset password masih tiruan.
     AUTH_MODE: z.enum(["mock", "api"]).default("mock"),
+    // Rahasia bersama dengan backend untuk deploy di Vercel, nilainya sama dengan PROXY_SECRET di backend.
+    // Dipakai supaya backend bisa membaca IP browser untuk rate limit login. Kosongkan di lokal.
+    API_PROXY_SECRET: z
+      .string()
+      .optional()
+      .transform((value) => value?.trim() || undefined)
+      .refine((value) => value === undefined || value.length >= 32, "API_PROXY_SECRET minimal 32 karakter"),
   })
   .superRefine((env, ctx) => {
     if ((env.DATA_SOURCE === "api" || env.AUTH_MODE === "api") && !env.API_BASE_URL) {
