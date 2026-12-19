@@ -16,6 +16,8 @@ import type { BudgetRepository } from "@/modules/budget/domain/budget";
 import { HttpBudgetRepository } from "@/modules/budget/infrastructure/http-budget-repository";
 import { InMemoryBudgetRepository } from "@/modules/budget/infrastructure/in-memory-budget-repository";
 import { ParseQuickEntry, ReadReceipt, SaveQuickDrafts } from "@/modules/quick-add/application/quick-add-use-cases";
+import type { QuickEntryParser } from "@/modules/quick-add/domain/quick-draft";
+import { HttpQuickEntryParser } from "@/modules/quick-add/infrastructure/http-quick-entry-parser";
 import { MockReceiptReader, RuleBasedQuickEntryParser } from "@/modules/quick-add/infrastructure/rule-based-quick-entry-parser";
 import { CreateCategory } from "@/modules/transaction/application/create-category";
 import { CreateTransaction } from "@/modules/transaction/application/create-transaction";
@@ -43,8 +45,8 @@ import { createAccessTokenCookie } from "@/shared/infrastructure/session/access-
  *
  * Auth: AUTH_MODE=api membuat register, login email, dan keluar memanggil backend.
  * Token disimpan di cookie httpOnly dan dikirim ke backend di setiap request lewat HttpClient.
- * Akun, anggaran, dan parser Catat cepat belum punya endpoint backend,
- * jadi untuk sementara selalu memakai implementasi in-memory / tiruan.
+ * Catat cepat memakai POST /quick-entries/parse (Claude Haiku di backend) saat DATA_SOURCE=api.
+ * Pembaca foto nota belum punya endpoint backend, jadi masih memakai tiruan.
  */
 
 // Disimpan di globalThis supaya data mock tidak ter-reset setiap hot reload saat development.
@@ -106,7 +108,11 @@ const mockAuthGateway = new MockAuthGateway();
 function getAuthGateway(): AuthGateway {
   return env.AUTH_MODE === "api" ? new HttpAuthGateway(getHttpClient(), mockAuthGateway, accessTokenCookie) : mockAuthGateway;
 }
-const quickEntryParser = new RuleBasedQuickEntryParser();
+const ruleBasedQuickEntryParser = new RuleBasedQuickEntryParser();
+
+function getQuickEntryParser(): QuickEntryParser {
+  return env.DATA_SOURCE === "api" ? new HttpQuickEntryParser(getHttpClient()) : ruleBasedQuickEntryParser;
+}
 const receiptReader = new MockReceiptReader();
 
 export const container = {
@@ -132,7 +138,7 @@ export const container = {
 
   auth: () => new AuthUseCases(getAuthGateway()),
 
-  parseQuickEntry: () => new ParseQuickEntry(quickEntryParser),
+  parseQuickEntry: () => new ParseQuickEntry(getQuickEntryParser()),
   readReceipt: () => new ReadReceipt(receiptReader),
   saveQuickDrafts: () => new SaveQuickDrafts(new CreateTransaction(getTransactionRepository())),
 };

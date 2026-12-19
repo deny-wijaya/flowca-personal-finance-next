@@ -10,7 +10,7 @@ export type ChatMessage =
   | { id: number; kind: "user-text"; text: string; voice: boolean }
   | { id: number; kind: "user-photo" }
   | { id: number; kind: "typing"; text: string }
-  | { id: number; kind: "draft"; intro: string; note?: string; drafts: QuickDraft[]; view: DraftVM; status: "pending" | "saving" | "saved"; error?: string };
+  | { id: number; kind: "draft"; intro: string; note?: string; filledByAi: boolean; drafts: QuickDraft[]; view: DraftVM; status: "pending" | "saving" | "saved"; error?: string };
 
 /** State percakapan Catat cepat: kirim teks / foto, terima draf, konfirmasi simpan. */
 export function useQuickAddChat(greeting: string) {
@@ -25,7 +25,7 @@ export function useQuickAddChat(greeting: string) {
   function handleReply(reply: QuickReply) {
     replaceTyping(
       reply.kind === "draft"
-        ? { id: id(), kind: "draft", intro: reply.intro, note: reply.note, drafts: reply.drafts, view: reply.view, status: "pending" }
+        ? { id: id(), kind: "draft", intro: reply.intro, note: reply.note, filledByAi: reply.filledByAi, drafts: reply.drafts, view: reply.view, status: "pending" }
         : { id: id(), kind: "ai-text", text: reply.text },
     );
   }

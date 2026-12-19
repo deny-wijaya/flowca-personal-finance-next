@@ -83,7 +83,7 @@ export function DraftCard({ message, onSave, size = "md" }: { message: Extract<C
       <div className="overflow-hidden rounded-2xl border-3 border-ink bg-paper shadow-hard-2">
         <div className={cn("flex items-center justify-between gap-2 border-b-3 border-ink px-3 py-2 text-12 font-bold", saved ? "bg-green-100" : "bg-orange-100")}>
           <span>{saved ? "Tersimpan" : message.view.pendingLabel}</span>
-          <Badge tone="neutral">diisi AI</Badge>
+          {message.filledByAi && <Badge tone="neutral">diisi AI</Badge>}
         </div>
         <ul className="m-0 list-none p-0 [&>li+li]:border-t-2 [&>li+li]:border-dashed [&>li+li]:border-sand-200">
           {message.view.items.map((item, index) => (

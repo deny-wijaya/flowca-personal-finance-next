@@ -8,7 +8,7 @@ describe("SaveQuickDrafts", () => {
     const now = new Date(2026, 10, 19, 10, 0);
     const repo = new InMemoryTransactionRepository();
     await new SaveQuickDrafts(new CreateTransaction(repo, () => now), () => now).execute([
-      { name: "Token listrik", category: "Tagihan", accountId: "bank", type: "expense", amount: 150_000, day: "yesterday" },
+      { name: "Token listrik", category: "Tagihan", categoryId: "cat_expense_tagihan", accountId: "bank", type: "expense", amount: 150_000, day: "yesterday" },
     ]);
 
     const [saved] = (await repo.list({}, { limit: 20 })).items;
