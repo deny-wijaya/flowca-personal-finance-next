@@ -10,7 +10,7 @@ import { Notice } from "@/shared/ui/primitives/notice";
 import { PasswordField } from "@/shared/ui/primitives/password-field";
 import { TextField } from "@/shared/ui/primitives/text-field";
 import { signInWithPasswordAction, type SignInState } from "../actions";
-import { AuthCard } from "./auth-parts";
+import { AuthCard, GoogleTermsNote } from "./auth-parts";
 import { GoogleButton } from "./google-button";
 import { useGoogleSignIn } from "./use-google-sign-in";
 
@@ -37,6 +37,7 @@ export function LoginForm({ variant }: { variant: "mobile" | "desktop" }) {
       </div>
 
       <GoogleButton status={google.status} onClick={google.start} size={desktop ? 54 : 52} />
+      <GoogleTermsNote />
       {google.status === "success" && (
         <Notice tone="success" size={desktop ? "md" : "sm"} className="flex items-center justify-between gap-2">
           <span>Akun Google terverifikasi (tiruan).</span>
@@ -45,8 +46,7 @@ export function LoginForm({ variant }: { variant: "mobile" | "desktop" }) {
           </Link>
         </Notice>
       )}
-      {google.status === "error" && <Notice tone="error">Google tidak merespons. Periksa koneksimu lalu coba lagi.</Notice>}
-      {google.message && <Notice tone="info">{google.message}</Notice>}
+      {google.message && <Notice tone={google.status === "error" ? "error" : "info"}>{google.message}</Notice>}
 
       <TextDivider className={desktop ? "text-13" : undefined}>atau pakai email</TextDivider>
 

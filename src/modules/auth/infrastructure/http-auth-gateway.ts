@@ -2,20 +2,20 @@ import { ValidationError } from "@/shared/domain/errors";
 import type { HttpClient } from "@/shared/infrastructure/http/http-client";
 import { HttpError } from "@/shared/infrastructure/http/http-error";
 import type { AccessTokenStore } from "@/shared/infrastructure/session/access-token-cookie";
-import type { AuthGateway, PasswordSignInResult, ResetPasswordResult, ResetTokenStatus } from "../domain/auth-gateway";
+import type { GoogleAttemptStore } from "@/shared/infrastructure/session/google-attempt-cookie";
+import type { AuthGateway, GoogleCallbackResult, GoogleSignInResult, PasswordSignInResult, ResetPasswordResult, ResetTokenStatus } from "../domain/auth-gateway";
 import type { UserProfile } from "../domain/user";
-import { accessTokenDtoSchema, resetTokenDtoSchema, toFieldMessages, toRegisterBody, toUserProfile, userDtoSchema } from "./user-dto";
+import { accessTokenDtoSchema, googleSignInDtoSchema, googleStartDtoSchema, resetTokenDtoSchema, toFieldMessages, toRegisterBody, toUserProfile, userDtoSchema } from "./user-dto";
 
 /**
  * Gateway auth yang memanggil backend (dipakai saat AUTH_MODE=api).
- * Register, login dengan email, profil user, keluar, dan lupa/reset password sudah memakai backend.
- * Masuk dengan Google masih diteruskan ke `fallback` (gateway tiruan) sampai endpoint-nya dibuat.
+ * `tokens` menyimpan sesi login, `googleAttempts` menyimpan satu percobaan masuk dengan Google yang sedang berjalan.
  */
 export class HttpAuthGateway implements AuthGateway {
   constructor(
     private readonly http: HttpClient,
-    private readonly fallback: AuthGateway,
     private readonly tokens: AccessTokenStore,
+    private readonly googleAttempts: GoogleAttemptStore,
   ) {}
 
   /**
@@ -70,11 +70,41 @@ export class HttpAuthGateway implements AuthGateway {
     const dto = await this.http.request("/auth/me", { schema: userDtoSchema });
     return toUserProfile(dto);
   }
-  signInWithGoogle() {
-    return this.fallback.signInWithGoogle();
+
+  /** Tombol "Lanjutkan dengan Google": meminta alamat Google ke backend dan mengingat `state` untuk dicocokkan saat kembali. */
+  async signInWithGoogle(): Promise<GoogleSignInResult> {
+    try {
+      const dto = await this.http.request("/auth/google/start", { method: "POST", schema: googleStartDtoSchema });
+      await this.googleAttempts.save({ state: dto.state, codeVerifier: dto.code_verifier });
+      return { status: "redirect", url: dto.authorization_url };
+    } catch (error) {
+      if (!(error instanceof HttpError)) throw error;
+      const message = error.code === "GOOGLE_UNAVAILABLE" ? error.message : "Server sedang tidak bisa dihubungi. Coba lagi sebentar lagi.";
+      return { status: "error", message };
+    }
   }
-  completeGoogleCallback(input: { code?: string; state?: string; error?: string }) {
-    return this.fallback.completeGoogleCallback(input);
+
+  /** Pengguna kembali dari Google. Semua kegagalan menjadi hasil "error" supaya layar callback yang menjelaskannya. */
+  async completeGoogleCallback(input: { code?: string; state?: string; error?: string }): Promise<GoogleCallbackResult> {
+    const attempt = await this.googleAttempts.take();
+    if (input.error === "access_denied") return "cancelled";
+    // `state` harus berasal dari browser ini. Tanpa pemeriksaan ini, orang lain bisa mengirim link callback
+    // berisi `code` miliknya, dan korban tanpa sadar mencatat keuangan di akun orang itu (login CSRF).
+    if (input.error || !input.code || !attempt || input.state !== attempt.state) return "error";
+
+    try {
+      const dto = await this.http.request("/auth/google", {
+        method: "POST",
+        body: { code: input.code, code_verifier: attempt.codeVerifier },
+        schema: googleSignInDtoSchema,
+      });
+      await this.tokens.save(dto.access_token, dto.expires_in);
+      return dto.is_new_user ? "newUser" : "returning";
+    } catch (error) {
+      if (!(error instanceof HttpError)) throw error;
+      console.error("[completeGoogleCallback]", error.status, error.code, error.message);
+      return "error";
+    }
   }
 
   /**

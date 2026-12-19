@@ -1,15 +1,17 @@
 import type { UserProfile } from "./user";
 
 export type PasswordSignInResult = { status: "signed-in" } | { status: "prototype" } | { status: "invalid-credentials" };
-export type GoogleSignInResult = "success" | "cancelled" | "error";
-export type GoogleCallbackResult = "newUser" | "returning" | "cancelled" | "error";
+/** "redirect": browser harus dibuka ke halaman Google. "success" dan "cancelled" hanya dari gateway tiruan. */
+export type GoogleSignInResult = { status: "redirect"; url: string } | { status: "success" } | { status: "cancelled" } | { status: "error"; message: string };
+export const GOOGLE_CALLBACK_RESULTS = ["newUser", "returning", "cancelled", "error"] as const;
+export type GoogleCallbackResult = (typeof GOOGLE_CALLBACK_RESULTS)[number];
 export type ResetTokenStatus = { status: "valid"; email: string } | { status: "expired" };
 /** "expired": link reset sudah kedaluwarsa atau sudah dipakai, termasuk kalau habis saat form sedang diisi. */
 export type ResetPasswordResult = "done" | "expired";
 
 /**
- * Port autentikasi. Implementasi sekarang masih tiruan (mode prototipe);
- * provider asli (backend + Google OAuth) cukup mengimplementasikan interface ini.
+ * Port autentikasi. Implementasinya HttpAuthGateway (backend, AUTH_MODE=api) dan
+ * MockAuthGateway (mode prototipe).
  */
 export interface AuthGateway {
   currentUser(): Promise<UserProfile>;

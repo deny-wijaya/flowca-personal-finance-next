@@ -185,7 +185,7 @@ Satu rute = satu screen; screen memilih layout mobile atau desktop sendiri. Rute
 | /register | RegisterScreen | Register.dc.html | (ikuti pola DesktopLogin) | AuthCard, meter kekuatan password |
 | /forgot-password | ForgotPasswordScreen | ForgotPassword.dc.html | (kartu tengah) | 2 state: form → terkirim, cooldown 30 dtk |
 | /reset-password | ResetPasswordScreen | ResetPassword.dc.html | (kartu tengah) | checklist syarat, state kedaluwarsa |
-| /auth/callback | AuthCallbackScreen | AuthCallback.dc.html | (kartu tengah) | checklist 3 langkah, 4 hasil |
+| /auth/callback/result (tujuan redirect dari Route Handler /auth/callback) | AuthCallbackScreen | AuthCallback.dc.html | (kartu tengah) | checklist 3 langkah, 4 hasil |
 | /onboarding | OnboardingScreen | Onboarding.dc.html | (kartu tengah) | progres 4 segmen, tombol Lewati |
 | /dashboard | DashboardScreen | ProfileMenu.dc.html | DesktopHome.dc.html | StatCard, TransactionRow, BudgetRow, ProfileMenu |
 | /transactions | TransactionsScreen | Transactions.dc.html | DesktopTransactions.dc.html | list bergrup per hari (mobile), TransactionTable + aksi massal (desktop) |

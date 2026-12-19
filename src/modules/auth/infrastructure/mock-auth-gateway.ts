@@ -5,7 +5,7 @@ const DEMO_USER: UserProfile = { id: "user-rani", name: "Rani Putri", email: "ra
 
 type MockAuthOptions = {
   /** Hasil simulasi tombol Google (sama dengan opsi "Simulasi" di file desain). */
-  googleOutcome?: GoogleSignInResult;
+  googleOutcome?: "success" | "cancelled" | "error";
   /** Jeda tiruan agar state loading terlihat. 0 di unit test. */
   latencyMs?: number;
 };
@@ -15,7 +15,7 @@ type MockAuthOptions = {
  * semua layar auth menampilkan pita "MODE PROTOTIPE" selama gateway ini dipakai.
  */
 export class MockAuthGateway implements AuthGateway {
-  private readonly googleOutcome: GoogleSignInResult;
+  private readonly googleOutcome: "success" | "cancelled" | "error";
   private readonly latencyMs: number;
 
   constructor(options: MockAuthOptions = {}) {
@@ -36,9 +36,10 @@ export class MockAuthGateway implements AuthGateway {
     return { status: "prototype" } as const;
   }
 
-  async signInWithGoogle() {
+  async signInWithGoogle(): Promise<GoogleSignInResult> {
     await this.wait();
-    return this.googleOutcome;
+    if (this.googleOutcome === "error") return { status: "error", message: "Google tidak merespons. Periksa koneksimu lalu coba lagi." };
+    return { status: this.googleOutcome };
   }
 
   async completeGoogleCallback({ code, error }: { code?: string; error?: string }): Promise<GoogleCallbackResult> {
