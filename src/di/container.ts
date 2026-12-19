@@ -37,13 +37,14 @@ import {
 import { env } from "@/shared/config/env";
 import { HttpClient } from "@/shared/infrastructure/http/http-client";
 import { createAccessTokenCookie } from "@/shared/infrastructure/session/access-token-cookie";
+import { createGoogleAttemptCookie } from "@/shared/infrastructure/session/google-attempt-cookie";
 
 /**
  * Composition root: satu-satunya tempat yang memilih implementasi konkret.
  * Ganti DATA_SOURCE=mock ke DATA_SOURCE=api di .env.local, dan transaksi
  * otomatis memakai backend tanpa mengubah use case maupun komponen.
  *
- * Auth: AUTH_MODE=api membuat register, login email, dan keluar memanggil backend.
+ * Auth: AUTH_MODE=api membuat semua fitur auth, termasuk masuk dengan Google, memanggil backend.
  * Token disimpan di cookie httpOnly dan dikirim ke backend di setiap request lewat HttpClient.
  * Catat cepat memakai POST /quick-entries/parse (Claude Haiku di backend) saat DATA_SOURCE=api.
  * Pembaca foto nota belum punya endpoint backend, jadi masih memakai tiruan.
@@ -58,6 +59,7 @@ const globalForMock = globalThis as unknown as {
 };
 
 const accessTokenCookie = createAccessTokenCookie({ secure: env.NODE_ENV === "production" });
+const googleAttemptCookie = createGoogleAttemptCookie({ secure: env.NODE_ENV === "production" });
 
 function getHttpClient() {
   return new HttpClient({
@@ -106,7 +108,7 @@ function getBudgetRepository(): BudgetRepository {
 const mockAuthGateway = new MockAuthGateway();
 
 function getAuthGateway(): AuthGateway {
-  return env.AUTH_MODE === "api" ? new HttpAuthGateway(getHttpClient(), mockAuthGateway, accessTokenCookie) : mockAuthGateway;
+  return env.AUTH_MODE === "api" ? new HttpAuthGateway(getHttpClient(), accessTokenCookie, googleAttemptCookie) : mockAuthGateway;
 }
 const ruleBasedQuickEntryParser = new RuleBasedQuickEntryParser();
 

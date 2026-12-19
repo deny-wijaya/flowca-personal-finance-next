@@ -9,14 +9,15 @@ export const userDtoSchema = z.object({
   id: z.string(),
   name: z.string(),
   email: z.string(),
+  google_connected: z.boolean(),
   created_at: z.iso.datetime({ offset: true }),
 });
 
 export type UserDto = z.infer<typeof userDtoSchema>;
 
-/** User yang baru daftar lewat form selalu masuk dengan metode email. */
+/** Akun yang terhubung ke Google diberi label "Masuk via Google" di kartu profil (bagian 4.3). */
 export function toUserProfile(dto: UserDto): UserProfile {
-  return { id: dto.id, name: dto.name, email: dto.email, signInMethod: "email" };
+  return { id: dto.id, name: dto.name, email: dto.email, signInMethod: dto.google_connected ? "google" : "email" };
 }
 
 /**
@@ -27,14 +28,24 @@ export function toRegisterBody(input: { name: string; email: string; password: s
   return { name: input.name, email: input.email, password: input.password, terms_accepted: true };
 }
 
-/** Response `POST /auth/login`. */
 /** Response POST /auth/password-reset/verify (API-CONTRACT.md bagian 4.13). */
 export const resetTokenDtoSchema = z.object({ email: z.string() });
 
+/** Response `POST /auth/login`. */
 export const accessTokenDtoSchema = z.object({
   access_token: z.string().min(1),
   expires_in: z.number().int().positive(),
 });
+
+/** Response `POST /auth/google/start` (bagian 4.16). */
+export const googleStartDtoSchema = z.object({
+  authorization_url: z.url({ protocol: /^https$/ }),
+  state: z.string().min(1),
+  code_verifier: z.string().min(1),
+});
+
+/** Response `POST /auth/google` (bagian 4.16). */
+export const googleSignInDtoSchema = accessTokenDtoSchema.extend({ is_new_user: z.boolean() });
 
 /** `details` dari error 400/409 backend: `{ fieldErrors: { email: ["..."] } }`. */
 const fieldErrorsDetailsSchema = z.object({

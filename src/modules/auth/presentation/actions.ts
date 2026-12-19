@@ -48,8 +48,11 @@ export async function signInWithPasswordAction(_prev: SignInState, formData: For
   }
 }
 
-export async function signInWithGoogleAction(): Promise<GoogleSignInResult> {
-  return container.auth().signInWithGoogle();
+/** Tombol Google di layar Masuk dan Daftar. Kalau berhasil, browser langsung diarahkan ke halaman Google. */
+export async function signInWithGoogleAction(): Promise<Exclude<GoogleSignInResult, { status: "redirect" }>> {
+  const result = await container.auth().signInWithGoogle();
+  if (result.status === "redirect") redirect(result.url);
+  return result;
 }
 
 export async function registerAction(_prev: RegisterState, formData: FormData): Promise<RegisterState> {
@@ -75,12 +78,6 @@ export async function registerAction(_prev: RegisterState, formData: FormData): 
   } catch (error) {
     return { status: "error", fieldErrors: toFieldErrors(error) };
   }
-}
-
-/** Daftar via Google (mode prototipe: langsung sukses atas nama "Rani"). */
-export async function registerWithGoogleAction(): Promise<RegisterState> {
-  const result = await container.auth().signInWithGoogle();
-  return result === "success" ? { status: "success", firstName: "Rani" } : { status: "idle" };
 }
 
 export async function requestPasswordResetAction(_prev: ForgotState, formData: FormData): Promise<ForgotState> {

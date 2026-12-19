@@ -14,7 +14,7 @@ const envSchema = z
     API_BASE_URL: z.url().optional(),
     API_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
     // "mock": autentikasi tiruan, layar auth & Catat cepat menampilkan pita MODE PROTOTIPE.
-    // "api": register, login email, dan keluar memanggil backend; Google dan reset password masih tiruan.
+    // "api": semua fitur auth, termasuk masuk dengan Google, memanggil backend.
     AUTH_MODE: z.enum(["mock", "api"]).default("mock"),
     // Rahasia bersama dengan backend untuk deploy di Vercel, nilainya sama dengan PROXY_SECRET di backend.
     // Dipakai supaya backend bisa membaca IP browser untuk rate limit login. Kosongkan di lokal.

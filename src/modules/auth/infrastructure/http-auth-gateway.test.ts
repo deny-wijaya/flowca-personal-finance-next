@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ValidationError } from "@/shared/domain/errors";
 import { HttpClient } from "@/shared/infrastructure/http/http-client";
 import type { AccessTokenStore } from "@/shared/infrastructure/session/access-token-cookie";
+import type { GoogleAttempt, GoogleAttemptStore } from "@/shared/infrastructure/session/google-attempt-cookie";
 import { HttpAuthGateway } from "./http-auth-gateway";
-import { MockAuthGateway } from "./mock-auth-gateway";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -25,7 +25,18 @@ function setup(fetchImpl: typeof fetch) {
       saved.cleared = true;
     },
   };
-  return { fetchMock, saved, gateway: new HttpAuthGateway(http, new MockAuthGateway({ latencyMs: 0 }), tokens) };
+  const google: { attempt?: GoogleAttempt } = {};
+  const googleAttempts: GoogleAttemptStore = {
+    save: async (attempt) => {
+      google.attempt = attempt;
+    },
+    take: async () => {
+      const { attempt } = google;
+      google.attempt = undefined;
+      return attempt;
+    },
+  };
+  return { fetchMock, saved, google, gateway: new HttpAuthGateway(http, tokens, googleAttempts) };
 }
 
 afterEach(() => {
@@ -48,7 +59,7 @@ describe("HttpAuthGateway.register", () => {
   it("mengirim POST /auth/register dan memetakan UserDto ke UserProfile", async () => {
     const { fetchMock, gateway } = setup(async () =>
       jsonResponse(
-        { data: { id: "usr_1", name: "Rani Putri", email: "rani@email.com", created_at: "2026-11-21T03:00:00.000Z" } },
+        { data: { id: "usr_1", name: "Rani Putri", email: "rani@email.com", google_connected: false, created_at: "2026-11-21T03:00:00.000Z" } },
         201,
       ),
     );
@@ -174,7 +185,7 @@ describe("HttpAuthGateway.signInWithPassword", () => {
 describe("HttpAuthGateway.currentUser", () => {
   it("memanggil GET /auth/me dan memetakan UserDto ke UserProfile", async () => {
     const { fetchMock, gateway } = setup(async () =>
-      jsonResponse({ data: { id: "usr_1", name: "Rani Putri", email: "rani@email.com", created_at: "2026-11-21T03:00:00.000Z" } }),
+      jsonResponse({ data: { id: "usr_1", name: "Rani Putri", email: "rani@email.com", google_connected: false, created_at: "2026-11-21T03:00:00.000Z" } }),
     );
 
     expect(await gateway.currentUser()).toEqual({ id: "usr_1", name: "Rani Putri", email: "rani@email.com", signInMethod: "email" });
@@ -196,7 +207,7 @@ describe("HttpAuthGateway rate limit login", () => {
 });
 
 describe("HttpAuthGateway.updateName", () => {
-  const userDto = { id: "usr_1", name: "Rani", email: "rani@email.com", created_at: "2026-11-21T03:00:00.000Z" };
+  const userDto = { id: "usr_1", name: "Rani", email: "rani@email.com", google_connected: false, created_at: "2026-11-21T03:00:00.000Z" };
 
   it("mengirim PATCH /auth/me dengan { name } dan mengembalikan profil baru", async () => {
     const { fetchMock, gateway } = setup(async () => jsonResponse({ data: userDto }));
@@ -288,5 +299,79 @@ describe("HttpAuthGateway lupa dan reset password", () => {
     );
     const error = await errorOf(weak.gateway.resetPassword({ token: "token-asli", password: "tanpaangka" }));
     expect(error).toMatchObject({ field: "password", message: "Password harus mengandung huruf dan angka" });
+  });
+});
+
+describe("HttpAuthGateway masuk dengan Google", () => {
+  const attempt = { state: "state-asli", codeVerifier: "verifier-asli" };
+  const signedIn = (isNewUser: boolean) => async () =>
+    jsonResponse({ data: { access_token: "eyJ.token.rani", expires_in: 86_400, is_new_user: isNewUser } });
+
+  it("signInWithGoogle menyimpan percobaan dan mengembalikan alamat Google", async () => {
+    const url = "https://accounts.google.com/o/oauth2/v2/auth?state=state-asli";
+    const { fetchMock, google, gateway } = setup(async () =>
+      jsonResponse({ data: { authorization_url: url, state: "state-asli", code_verifier: "verifier-asli" } }),
+    );
+    expect(await gateway.signInWithGoogle()).toEqual({ status: "redirect", url });
+    expect(String(fetchMock.mock.calls[0][0])).toBe("https://api.example.test/api/v1/auth/google/start");
+    expect(google.attempt).toEqual(attempt);
+  });
+
+  it("signInWithGoogle: 503 memakai pesan backend, backend mati memakai pesan umum", async () => {
+    const message = "Masuk dengan Google sedang tidak bisa dipakai. Coba lagi nanti, atau pakai email.";
+    const unavailable = setup(async () => jsonResponse({ error: { code: "GOOGLE_UNAVAILABLE", message } }, 503));
+    expect(await unavailable.gateway.signInWithGoogle()).toEqual({ status: "error", message });
+
+    const offline = setup(async () => {
+      throw new TypeError("fetch failed");
+    });
+    expect(await offline.gateway.signInWithGoogle()).toMatchObject({ status: "error" });
+    expect(offline.google.attempt).toBeUndefined();
+  });
+
+  it.each([
+    [true, "newUser"],
+    [false, "returning"],
+  ])("callback dengan state yang cocok menyimpan sesi (is_new_user %s menjadi %s)", async (isNewUser, expected) => {
+    const { fetchMock, saved, google, gateway } = setup(signedIn(isNewUser));
+    google.attempt = attempt;
+
+    expect(await gateway.completeGoogleCallback({ code: "kode", state: "state-asli" })).toBe(expected);
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ code: "kode", code_verifier: "verifier-asli" });
+    expect(saved).toMatchObject({ token: "eyJ.token.rani", maxAge: 86_400 });
+    // Percobaan hanya berlaku sekali.
+    expect(await gateway.completeGoogleCallback({ code: "kode", state: "state-asli" })).toBe("error");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, GoogleAttempt | undefined, { code?: string; state?: string; error?: string }, string]>([
+    ["state berbeda", attempt, { code: "kode", state: "state-penyerang" }, "error"],
+    ["state kosong", attempt, { code: "kode" }, "error"],
+    ["tanpa percobaan di browser ini", undefined, { code: "kode", state: "state-asli" }, "error"],
+    ["tanpa percobaan dan tanpa state", undefined, { code: "kode" }, "error"],
+    ["tanpa code", attempt, { state: "state-asli" }, "error"],
+    ["dibatalkan di Google", attempt, { error: "access_denied", state: "state-asli" }, "cancelled"],
+  ])("callback ditolak tanpa memanggil backend: %s", async (_label, stored, input, expected) => {
+    const { fetchMock, saved, google, gateway } = setup(signedIn(true));
+    google.attempt = stored;
+    expect(await gateway.completeGoogleCallback(input)).toBe(expected);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(saved.token).toBeUndefined();
+  });
+
+  it("callback yang ditolak backend menjadi error dan tidak menyimpan sesi", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { saved, google, gateway } = setup(async () => jsonResponse({ error: { code: "GOOGLE_SIGN_IN_FAILED", message: "Gagal" } }, 400));
+    google.attempt = attempt;
+    expect(await gateway.completeGoogleCallback({ code: "kode", state: "state-asli" })).toBe("error");
+    expect(saved.token).toBeUndefined();
+    log.mockRestore();
+  });
+
+  it("akun yang terhubung ke Google mendapat signInMethod google", async () => {
+    const { gateway } = setup(async () =>
+      jsonResponse({ data: { id: "usr_1", name: "Rani", email: "rani@email.com", google_connected: true, created_at: "2026-11-21T03:00:00.000Z" } }),
+    );
+    expect(await gateway.currentUser()).toMatchObject({ signInMethod: "google" });
   });
 });

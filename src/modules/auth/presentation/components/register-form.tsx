@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useState } from "react";
 import { cva } from "class-variance-authority";
 import { cn } from "@/shared/lib/cn";
 import { Button, ButtonLink } from "@/shared/ui/primitives/button";
@@ -9,11 +9,13 @@ import { Dialog } from "@/shared/ui/primitives/dialog";
 import { TextDivider } from "@/shared/ui/primitives/divider";
 import { fieldMessageClass } from "@/shared/ui/primitives/field.variants";
 import { Koko } from "@/shared/ui/primitives/koko";
+import { Notice } from "@/shared/ui/primitives/notice";
 import { TextField } from "@/shared/ui/primitives/text-field";
-import { registerAction, registerWithGoogleAction, type RegisterState } from "../actions";
+import { registerAction, type RegisterState } from "../actions";
 import { toStrengthMeter, type StrengthTone } from "../view-models/password-view-model";
-import { AuthCard } from "./auth-parts";
+import { AuthCard, GoogleTermsNote } from "./auth-parts";
 import { GoogleButton } from "./google-button";
+import { useGoogleSignIn } from "./use-google-sign-in";
 
 const initialState: RegisterState = { status: "idle" };
 
@@ -24,24 +26,22 @@ const strengthBar = cva("h-2 border-2 border-ink", {
 /** Form Daftar + dialog "Akun siap". */
 export function RegisterForm() {
   const [state, formAction, pending] = useActionState(registerAction, initialState);
-  const [googleState, setGoogleState] = useState<RegisterState>(initialState);
-  const [googlePending, startGoogle] = useTransition();
+  const google = useGoogleSignIn();
   const [values, setValues] = useState({ name: "", email: "", password: "", confirm: "" });
   const [terms, setTerms] = useState(false);
 
   const errors = state.status === "error" ? state.fieldErrors : {};
   const meter = toStrengthMeter(values.password);
-  const success = googleState.status === "success" ? googleState : state.status === "success" ? state : undefined;
+  // Google hanya "success" di mode prototipe. Di mode api, browser sudah pindah ke halaman Google.
+  const success = google.status === "success" ? { firstName: "Rani" } : state.status === "success" ? state : undefined;
   const bind = (key: keyof typeof values) => ({ name: key, value: values[key], onChange: (event: React.ChangeEvent<HTMLInputElement>) => setValues((v) => ({ ...v, [key]: event.target.value })) });
 
   return (
     <>
       <AuthCard className="gap-3 p-4.5">
-        <GoogleButton
-          status={googlePending ? "loading" : "idle"}
-          idleLabel="Daftar dengan Google"
-          onClick={() => startGoogle(async () => setGoogleState(await registerWithGoogleAction()))}
-        />
+        <GoogleButton status={google.status} idleLabel="Daftar dengan Google" onClick={google.start} />
+        <GoogleTermsNote />
+        {google.message && <Notice tone={google.status === "error" ? "error" : "info"}>{google.message}</Notice>}
         <TextDivider>atau daftar pakai email</TextDivider>
 
         <form action={formAction} noValidate className="m-0 flex flex-col gap-2.5">
@@ -88,7 +88,7 @@ export function RegisterForm() {
         </form>
       </AuthCard>
 
-      {success?.status === "success" && (
+      {success && (
         <Dialog side="center" labelledBy="reg-ok-title" onClose={() => undefined} className="open:flex open:flex-col open:items-center open:gap-3 open:p-6 open:text-center">
           <Koko size={96} />
           <h2 id="reg-ok-title" className="m-0 font-display text-24 font-bold">

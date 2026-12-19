@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/shared/lib/cn";
 import { Card } from "@/shared/ui/primitives/card";
@@ -32,6 +33,26 @@ export function AuthCard({ size = "md", className, ...props }: ComponentProps<"d
 /** Sama seperti AuthCard, tapi elemennya `<form>` (layar lupa & reset password). */
 export function AuthFormCard({ className, ...props }: ComponentProps<"form">) {
   return <Card as="form" elevation={4} className={cn(authCardClass("md"), className)} {...props} />;
+}
+
+/**
+ * Persetujuan Syarat Layanan untuk tombol Google. Akun baru dari Google tidak melewati centang di form Daftar,
+ * jadi backend mencatat waktu persetujuan berdasarkan teks ini (API-CONTRACT.md bagian 4.16).
+ */
+export function GoogleTermsNote({ className }: { className?: string }) {
+  return (
+    <p className={cn("m-0 text-center text-12 leading-[1.4] text-ink-600", className)}>
+      Dengan melanjutkan lewat Google, kamu menyetujui{" "}
+      <Link href="/terms" className="font-bold">
+        Syarat Layanan
+      </Link>{" "}
+      dan{" "}
+      <Link href="/privacy" className="font-bold">
+        Kebijakan Privasi
+      </Link>{" "}
+      Flowca.
+    </p>
+  );
 }
 
 /** Kerangka kolom mobile 390px; di desktop tampil sebagai kartu di tengah layar. */
