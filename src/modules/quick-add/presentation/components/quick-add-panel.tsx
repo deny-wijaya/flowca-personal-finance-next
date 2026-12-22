@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { cn } from "@/shared/lib/cn";
 import { useAppShell } from "@/shared/ui/layout/app-shell-context";
 import { Icon } from "@/shared/ui/primitives/icon";
 import { IconButton } from "@/shared/ui/primitives/icon-button";
 import { Koko } from "@/shared/ui/primitives/koko";
 import { ChatMessageView } from "./chat-parts";
+import { PhotoInput } from "./photo-input";
 import { QuickAddComposer } from "./quick-add-composer";
 import { useQuickAddChat } from "./use-quick-add-chat";
 import { VoiceRecorder } from "./voice-recorder";
@@ -16,6 +18,8 @@ export function QuickAddPanel({ greeting, subtitle }: { greeting: string; subtit
   const chat = useQuickAddChat(greeting);
   const [listening, setListening] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
+  const photoRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
@@ -29,8 +33,29 @@ export function QuickAddPanel({ greeting, subtitle }: { greeting: string; subtit
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [closePanel]);
 
+  // Seluruh panel menerima foto, supaya foto yang jatuh sedikit di luar kotak tidak dibuka browser sebagai halaman baru.
+  function onDrop(event: React.DragEvent) {
+    event.preventDefault();
+    setDragging(false);
+    const file = event.dataTransfer.files[0];
+    if (file && !listening) chat.sendPhoto(file);
+  }
+
   return (
-    <aside id="quick-panel" aria-label="Catat cepat" className="flex h-full w-full flex-col border-l-3 border-ink bg-paper">
+    <aside
+      id="quick-panel"
+      aria-label="Catat cepat"
+      className="flex h-full w-full flex-col border-l-3 border-ink bg-paper"
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+      }}
+      onDrop={onDrop}
+    >
       <div className="flex items-center gap-2.5 border-b-3 border-ink bg-orange-100 px-4 py-3.5">
         <Koko size={40} />
         <div className="flex flex-1 flex-col gap-px">
@@ -48,6 +73,7 @@ export function QuickAddPanel({ greeting, subtitle }: { greeting: string; subtit
         ))}
       </div>
 
+      <PhotoInput ref={photoRef} onPick={chat.sendPhoto} />
       {listening ? (
         <VoiceRecorder
           onCancel={() => setListening(false)}
@@ -59,14 +85,16 @@ export function QuickAddPanel({ greeting, subtitle }: { greeting: string; subtit
       ) : (
         <>
           <div className="px-4 pb-3">
-            {/* TODO(quick-add): terima file nota asli (drag & drop / file picker) saat pembaca nota tersedia. */}
             <button
               type="button"
-              onClick={chat.sendPhoto}
-              className="flex min-h-16 w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border-3 border-dashed border-ink bg-cream font-body text-14 font-semibold text-ink"
+              onClick={() => photoRef.current?.click()}
+              className={cn(
+                "flex min-h-16 w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border-3 border-dashed border-ink font-body text-14 font-semibold text-ink",
+                dragging ? "bg-orange-100" : "bg-cream",
+              )}
             >
               <Icon name="cam" size={20} strokeLinecap="square" />
-              <span>Seret foto nota ke sini, atau klik untuk pilih</span>
+              <span>{dragging ? "Lepas fotonya di sini" : "Seret foto nota ke sini, atau klik untuk pilih"}</span>
             </button>
           </div>
           <QuickAddComposer id="qp-input" variant="panel" onSend={(text) => chat.sendText(text)} onMic={() => setListening(true)} />

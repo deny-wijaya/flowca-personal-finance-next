@@ -66,10 +66,12 @@ export class RuleBasedQuickEntryParser implements QuickEntryParser {
   }
 }
 
-/** Pembaca nota tiruan: selalu mengembalikan contoh nota dari desain. */
+/** Pembaca nota tiruan untuk DATA_SOURCE=mock: isi foto diabaikan, hasilnya selalu contoh nota dari desain. */
 export class MockReceiptReader implements ReceiptReader {
   async read(): Promise<ReceiptReading> {
     return {
+      intent: "receipt",
+      source: "rule",
       draft: { name: "Belanja di Toko Sumber Rezeki", category: "Belanja", categoryId: "cat_expense_belanja", accountId: "cash", type: "expense", amount: 87_500, day: "today" },
       note: "3 item terbaca: beras 5 kg, minyak goreng 2 L, sabun cuci. Metode bayar tidak tertulis, jadi aku pilih Tunai.",
     };

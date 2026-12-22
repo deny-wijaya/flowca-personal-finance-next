@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { container } from "@/di/container";
 import { ValidationError } from "@/shared/domain/errors";
-import type { QuickDraft } from "../domain/quick-draft";
+import { RECEIPT_MEDIA_TYPES, type QuickDraft, type ReceiptMediaType } from "../domain/quick-draft";
 import { toDraftVM, type DraftVM } from "./view-models/draft-view-model";
 
 export type QuickReply =
@@ -69,14 +69,31 @@ export async function parseQuickEntryAction(text: string): Promise<QuickReply> {
   return draftReply(drafts, accounts, drafts.length > 1 ? `Aku pisahkan jadi ${drafts.length} transaksi. Cek dulu, ya:` : "Ini yang aku tangkap. Sudah benar?", reading.source === "ai");
 }
 
-/** Foto nota -> satu draf pengeluaran (pembaca nota masih tiruan). */
-export async function readReceiptAction(): Promise<QuickReply> {
-  const reading = await container.readReceipt().execute();
+const receiptPhotoSchema = z.file().max(1_500_000).mime([...RECEIPT_MEDIA_TYPES]);
+
+const RECEIPT_PROBLEM = {
+  not_receipt: "Sepertinya itu bukan foto nota. Coba foto notanya lagi, ya.",
+  unreadable: "Notanya kurang jelas, totalnya tidak terbaca. Coba foto ulang dengan cahaya lebih terang, atau ketik totalnya saja.",
+} as const;
+
+/** Foto nota (field `photo`, sudah diperkecil di browser) -> satu draf pengeluaran. Fotonya tidak disimpan. */
+export async function readReceiptAction(formData: FormData): Promise<QuickReply> {
+  const photo = receiptPhotoSchema.safeParse(formData.get("photo"));
+  if (!photo.success) return { kind: "not-understood", text: "Foto itu tidak bisa dipakai. Coba pilih foto lain, ya." };
+
   const accounts = await loadAccounts();
   if (accounts.length === 0) return NO_ACCOUNT_REPLY;
+
+  const reading = await container.readReceipt().execute({
+    base64: Buffer.from(await photo.data.arrayBuffer()).toString("base64"),
+    mediaType: photo.data.type as ReceiptMediaType,
+  });
+  if (reading.intent === "unavailable") return { kind: "not-understood", text: reading.message };
+  if (reading.intent !== "receipt") return { kind: "not-understood", text: RECEIPT_PROBLEM[reading.intent] };
+
   const categories = await container.listCategories().execute();
   const drafts = withUserData([reading.draft], accounts, categories);
-  return draftReply(drafts, accounts, "Notanya terbaca. Totalnya aku catat sebagai satu pengeluaran:", false, reading.note);
+  return draftReply(drafts, accounts, "Notanya terbaca. Totalnya aku catat sebagai satu pengeluaran:", reading.source === "ai", reading.note);
 }
 
 const draftSchema = z.object({

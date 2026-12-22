@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Chip } from "@/shared/ui/primitives/chip";
 import { Icon } from "@/shared/ui/primitives/icon";
 import { ChatMessageView } from "./chat-parts";
+import { PhotoInput } from "./photo-input";
 import { QuickAddComposer } from "./quick-add-composer";
 import { useQuickAddChat } from "./use-quick-add-chat";
 import { VoiceRecorder } from "./voice-recorder";
@@ -15,6 +16,8 @@ export function QuickAddChat({ greeting }: { greeting: string }) {
   const chat = useQuickAddChat(greeting);
   const [listening, setListening] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
+  const photoRef = useRef<HTMLInputElement>(null);
+  const pickPhoto = () => photoRef.current?.click();
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
@@ -28,6 +31,7 @@ export function QuickAddChat({ greeting }: { greeting: string }) {
         ))}
       </div>
 
+      <PhotoInput ref={photoRef} onPick={chat.sendPhoto} />
       {listening ? (
         <VoiceRecorder
           onCancel={() => setListening(false)}
@@ -39,7 +43,7 @@ export function QuickAddChat({ greeting }: { greeting: string }) {
       ) : (
         <>
           <div className="fc-no-scrollbar flex gap-2 overflow-x-auto px-4 py-2">
-            <Chip shape="suggestion" behavior="action" onClick={chat.sendPhoto}>
+            <Chip shape="suggestion" behavior="action" onClick={pickPhoto}>
               <Icon name="cam" size={14} strokeWidth={2.8} />
               Foto nota
             </Chip>
@@ -49,7 +53,7 @@ export function QuickAddChat({ greeting }: { greeting: string }) {
               </Chip>
             ))}
           </div>
-          <QuickAddComposer id="qa-input" onSend={(text) => chat.sendText(text)} onPhoto={chat.sendPhoto} onMic={() => setListening(true)} />
+          <QuickAddComposer id="qa-input" onSend={(text) => chat.sendText(text)} onPhoto={pickPhoto} onMic={() => setListening(true)} />
         </>
       )}
     </>
