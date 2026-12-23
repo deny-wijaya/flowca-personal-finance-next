@@ -59,6 +59,11 @@ export class InMemoryTransactionRepository implements TransactionRepository {
     };
   }
 
+  /** Untuk InMemoryCategoryRepository: kategori yang masih dipakai tidak boleh dihapus. */
+  usesCategory(id: string): boolean {
+    return this.transactions.some((trx) => trx.categoryId === id);
+  }
+
   /**
    * Perubahan saldo per id akun, untuk saldo di InMemoryAccountRepository (mode mock):
    * pemasukan − pengeluaran + transfer masuk − transfer keluar.
@@ -80,7 +85,7 @@ export class InMemoryTransactionRepository implements TransactionRepository {
   }
 
   async findById(id: string): Promise<Transaction | null> {
-    return this.transactions.find((trx) => trx.id === id) ?? null;
+    return this.withCategoryNames().find((trx) => trx.id === id) ?? null;
   }
 
   async update(id: string, input: NewTransaction): Promise<Transaction> {
@@ -138,9 +143,14 @@ export class InMemoryTransactionRepository implements TransactionRepository {
     return category.name;
   }
 
+  /** Nama kategori dibaca dari repository kategori, supaya ikut berubah saat kategorinya diganti nama (pengganti JOIN). */
+  private withCategoryNames(): Transaction[] {
+    return this.transactions.map((trx) => ({ ...trx, category: (trx.categoryId && this.categories.find(trx.categoryId)?.name) || trx.category }));
+  }
+
   private matching(filter: TransactionFilter): Transaction[] {
     const q = filter.q?.trim().toLowerCase();
-    return this.transactions.filter((trx) => {
+    return this.withCategoryNames().filter((trx) => {
       const time = trx.occurredAt.getTime();
       if (filter.from && time < filter.from.getTime()) return false;
       if (filter.to && time > filter.to.getTime()) return false;

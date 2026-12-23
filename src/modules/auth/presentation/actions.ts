@@ -118,6 +118,25 @@ export async function resetPasswordAction(_prev: ResetState, formData: FormData)
   }
 }
 
+export type UpdateNameState = { status: "idle" } | { status: "success"; savedAt: number } | { status: "error"; message: string };
+
+/** Server Action untuk form Profil di menu Pengaturan (PATCH /auth/me). */
+export async function updateNameAction(_prev: UpdateNameState, formData: FormData): Promise<UpdateNameState> {
+  try {
+    await container.auth().updateName(text(formData, "name"));
+  } catch (error) {
+    if (error instanceof ValidationError) return { status: "error", message: error.message };
+    if (error instanceof HttpError) {
+      console.error("[updateNameAction]", error.status, error.code, error.message);
+      return { status: "error", message: "Nama belum tersimpan karena server bermasalah. Coba lagi, ya." };
+    }
+    throw error;
+  }
+  // Nama tampil di kartu profil sidebar, avatar Dashboard, dan sapaan Catat cepat.
+  revalidatePath("/", "layout");
+  return { status: "success", savedAt: Date.now() };
+}
+
 export async function signOutAction() {
   await container.auth().signOut();
   redirect("/login");

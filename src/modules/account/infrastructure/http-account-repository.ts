@@ -5,7 +5,7 @@ import { HttpError } from "@/shared/infrastructure/http/http-error";
 import type { Account, AccountRepository, NewAccount } from "../domain/account";
 import { accountDtoSchema, toAccount } from "./account-dto";
 
-/** Akun dari backend: GET dan POST /accounts. */
+/** Akun dari backend: GET, POST, PATCH, dan DELETE /accounts. */
 export class HttpAccountRepository implements AccountRepository {
   constructor(private readonly http: HttpClient) {}
 
@@ -17,10 +17,28 @@ export class HttpAccountRepository implements AccountRepository {
     return { items: result.items.map(toAccount), nextCursor: result.nextCursor };
   }
 
-  async create(input: NewAccount): Promise<Account> {
+  create(input: NewAccount): Promise<Account> {
+    return this.save("POST", "/accounts", input);
+  }
+
+  update(id: string, input: NewAccount): Promise<Account> {
+    return this.save("PATCH", `/accounts/${encodeURIComponent(id)}`, input);
+  }
+
+  async delete(id: string): Promise<void> {
     try {
-      const dto = await this.http.request("/accounts", {
-        method: "POST",
+      await this.http.requestNoContent(`/accounts/${encodeURIComponent(id)}`, { method: "DELETE" });
+    } catch (error) {
+      // 409 ACCOUNT_IN_USE: akun masih dipakai transaksi. Pesannya ditampilkan di kotak konfirmasi hapus.
+      if (error instanceof HttpError && error.status === 409) throw new ValidationError(error.message);
+      throw error;
+    }
+  }
+
+  private async save(method: "POST" | "PATCH", path: string, input: NewAccount): Promise<Account> {
+    try {
+      const dto = await this.http.request(path, {
+        method,
         body: { name: input.name, kind: input.kind, opening_balance: input.openingBalance },
         schema: accountDtoSchema,
       });

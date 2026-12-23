@@ -1,4 +1,4 @@
-import { formatRupiah } from "@/shared/lib/format";
+import { formatRupiah, formatThousands } from "@/shared/lib/format";
 import type { AccountBalances } from "../../application/get-account-balances";
 import type { AccountKind } from "../../domain/account";
 
@@ -18,6 +18,18 @@ function formatBalance(amount: number) {
   return `${amount < 0 ? "−" : ""}${formatRupiah(Math.abs(amount))}`;
 }
 
+/** Isi form akun, dipakai form Tambah akun dan kartu akun yang sedang diubah. */
+export type AccountFormValues = {
+  name: string;
+  kind: AccountKind;
+  /** "2.000.000", selalu tanpa tanda minus. */
+  balance: string;
+  /** true kalau saldo awalnya minus, misalnya tagihan kartu kredit. */
+  isDebt: boolean;
+};
+
+export const EMPTY_ACCOUNT_FORM: AccountFormValues = { name: "", kind: "bank", balance: "", isDebt: false };
+
 export type AccountRowVM = {
   id: string;
   name: string;
@@ -29,6 +41,8 @@ export type AccountRowVM = {
   negative: boolean;
   /** "Saldo awal Rp 2.000.000" */
   caption: string;
+  /** Isi awal form saat tombol Ubah ditekan. */
+  form: AccountFormValues;
 };
 
 export type AccountsScreenVM = {
@@ -51,6 +65,12 @@ export function toAccountsScreenVM({ accounts, total }: AccountBalances): Accoun
       balance: formatBalance(account.balance),
       negative: account.balance < 0,
       caption: `Saldo awal ${formatBalance(account.openingBalance)}`,
+      form: {
+        name: account.name,
+        kind: account.kind,
+        balance: formatThousands(Math.abs(account.openingBalance)),
+        isDebt: account.openingBalance < 0,
+      },
     })),
   };
 }

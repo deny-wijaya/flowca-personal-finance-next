@@ -27,12 +27,32 @@ export class InMemoryAccountRepository implements AccountRepository {
   }
 
   async create(input: NewAccount): Promise<Account> {
-    if (this.accounts.some((account) => account.name.toLowerCase() === input.name.toLowerCase())) {
-      throw new ValidationError(`Akun ${input.name} sudah ada`, "name");
-    }
+    this.assertNameFree(input.name);
     const account = { ...input, id: `acc_${crypto.randomUUID()}` };
     this.accounts.push(account);
     return { ...account, balance: account.openingBalance };
+  }
+
+  async update(id: string, input: NewAccount): Promise<Account> {
+    if (!this.accounts.some((account) => account.id === id)) throw new ValidationError("Akun tidak ditemukan");
+    this.assertNameFree(input.name, id);
+    const updated = { ...input, id };
+    this.accounts = this.accounts.map((account) => (account.id === id ? updated : account));
+    return { ...updated, balance: updated.openingBalance + ((await this.netByAccount()).get(id) ?? 0) };
+  }
+
+  async delete(id: string): Promise<void> {
+    // Akun yang punya transaksi selalu ada di netByAccount, walaupun selisihnya 0.
+    if ((await this.netByAccount()).has(id)) {
+      throw new ValidationError("Akun ini masih dipakai transaksi. Pindahkan atau hapus transaksinya dulu, ya.");
+    }
+    this.accounts = this.accounts.filter((account) => account.id !== id);
+  }
+
+  private assertNameFree(name: string, exceptId?: string) {
+    if (this.accounts.some((account) => account.id !== exceptId && account.name.toLowerCase() === name.toLowerCase())) {
+      throw new ValidationError(`Akun ${name} sudah ada`, "name");
+    }
   }
 }
 

@@ -38,6 +38,28 @@ describe("HttpAccountRepository", () => {
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ name: "BCA", kind: "bank", opening_balance: 2_000_000 });
   });
 
+  it("PATCH /accounts/:id mengirim body snake_case", async () => {
+    const { fetchMock, repo } = setup(async () => jsonResponse({ data: { ...bcaDto, name: "Mandiri" } }));
+
+    const updated = await repo.update("acc_1", { name: "Mandiri", kind: "bank", openingBalance: 2_000_000 });
+
+    expect(String(fetchMock.mock.calls[0][0])).toBe("https://api.example.test/api/v1/accounts/acc_1");
+    expect(fetchMock.mock.calls[0][1]?.method).toBe("PATCH");
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ name: "Mandiri", kind: "bank", opening_balance: 2_000_000 });
+    expect(updated.name).toBe("Mandiri");
+  });
+
+  it("DELETE /accounts/:id menerima 204, dan 409 ACCOUNT_IN_USE menjadi ValidationError tanpa field", async () => {
+    const { repo } = setup(async () => new Response(null, { status: 204 }));
+    await expect(repo.delete("acc_1")).resolves.toBeUndefined();
+
+    vi.unstubAllGlobals();
+    const { repo: used } = setup(async () => jsonResponse({ error: { code: "ACCOUNT_IN_USE", message: "Akun ini masih dipakai transaksi." } }, 409));
+    const error = await used.delete("acc_1").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error).toMatchObject({ field: undefined, message: "Akun ini masih dipakai transaksi." });
+  });
+
   it("409 ACCOUNT_ALREADY_EXISTS dan 400 saldo menjadi ValidationError di field yang sesuai", async () => {
     const { repo } = setup(async () =>
       jsonResponse({ error: { code: "ACCOUNT_ALREADY_EXISTS", message: "Akun BCA sudah ada", details: { fieldErrors: { name: ["Akun BCA sudah ada"] } } } }, 409),

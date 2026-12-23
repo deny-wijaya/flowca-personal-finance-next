@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { GetAccountBalances } from "@/modules/account/application/get-account-balances";
 import { CreateAccount } from "@/modules/account/application/create-account";
+import { DeleteAccount, UpdateAccount } from "@/modules/account/application/edit-account";
 import type { AccountRepository } from "@/modules/account/domain/account";
 import { HttpAccountRepository } from "@/modules/account/infrastructure/http-account-repository";
 import { InMemoryAccountRepository } from "@/modules/account/infrastructure/in-memory-account-repository";
@@ -22,6 +23,7 @@ import { HttpReceiptReader } from "@/modules/quick-add/infrastructure/http-recei
 import { MockReceiptReader, RuleBasedQuickEntryParser } from "@/modules/quick-add/infrastructure/rule-based-quick-entry-parser";
 import { CreateCategory } from "@/modules/transaction/application/create-category";
 import { CreateTransaction } from "@/modules/transaction/application/create-transaction";
+import { DeleteCategory, RenameCategory } from "@/modules/transaction/application/edit-category";
 import { BulkEditTransactions, DeleteTransaction, GetTransaction, UpdateTransaction } from "@/modules/transaction/application/edit-transaction";
 import { GetMonthlySummary } from "@/modules/transaction/application/get-monthly-summary";
 import { ListCategories } from "@/modules/transaction/application/list-categories";
@@ -86,7 +88,7 @@ function getTransactionRepository(): TransactionRepository {
 }
 
 function getMockCategoryRepository(): InMemoryCategoryRepository {
-  globalForMock.mockCategoryRepository ??= new InMemoryCategoryRepository();
+  globalForMock.mockCategoryRepository ??= new InMemoryCategoryRepository((id) => globalForMock.mockTransactionRepository?.usesCategory(id) ?? false);
   return globalForMock.mockCategoryRepository;
 }
 
@@ -135,9 +137,13 @@ export const container = {
   getMonthlySummary: () => new GetMonthlySummary(getTransactionRepository()),
   listCategories: () => new ListCategories(getCategoryRepository()),
   createCategory: () => new CreateCategory(getCategoryRepository()),
+  renameCategory: () => new RenameCategory(getCategoryRepository()),
+  deleteCategory: () => new DeleteCategory(getCategoryRepository()),
 
   getAccountBalances: () => new GetAccountBalances(getAccountRepository()),
   createAccount: () => new CreateAccount(getAccountRepository()),
+  updateAccount: () => new UpdateAccount(getAccountRepository()),
+  deleteAccount: () => new DeleteAccount(getAccountRepository()),
   getBudgetOverview: () => new GetBudgetOverview(getBudgetRepository(), getTransactionRepository()),
   setBudget: () => new SetBudget(getBudgetRepository()),
   deleteBudget: () => new DeleteBudget(getBudgetRepository()),

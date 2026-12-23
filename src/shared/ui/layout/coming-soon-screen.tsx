@@ -1,6 +1,6 @@
 import { EmptyState } from "../primitives/empty-state";
 
-/** Pengganti sementara untuk layar yang belum didesain (Insight, Akun, Pengaturan). */
+/** Pengganti sementara untuk layar yang belum didesain (Insight). */
 export function ComingSoonScreen({ title, body }: { title: string; body: string }) {
   return (
     <div className="flex flex-col gap-4 px-5 pt-4 pb-6 lg:px-8 lg:pt-7">

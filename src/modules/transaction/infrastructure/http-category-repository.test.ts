@@ -44,6 +44,26 @@ describe("HttpCategoryRepository", () => {
     expect(created).toEqual({ id: "cat_123", name: "Kos", type: "expense", isDefault: false });
   });
 
+  it("PATCH /categories/:id hanya mengirim name", async () => {
+    const { fetchMock, repo } = setup(async () => jsonResponse({ data: { id: "cat_123", name: "Kontrakan", type: "expense", is_default: false } }));
+
+    const renamed = await repo.rename("cat_123", "Kontrakan");
+
+    expect(String(fetchMock.mock.calls[0][0])).toBe("https://api.example.test/api/v1/categories/cat_123");
+    expect(fetchMock.mock.calls[0][1]?.method).toBe("PATCH");
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ name: "Kontrakan" });
+    expect(renamed.name).toBe("Kontrakan");
+  });
+
+  it("DELETE /categories/:id menerima 204, dan 409 CATEGORY_IN_USE menjadi ValidationError", async () => {
+    const { repo } = setup(async () => new Response(null, { status: 204 }));
+    await expect(repo.delete("cat_123")).resolves.toBeUndefined();
+
+    vi.unstubAllGlobals();
+    const { repo: used } = setup(async () => jsonResponse({ error: { code: "CATEGORY_IN_USE", message: "Kategori ini masih dipakai transaksi." } }, 409));
+    await expect(used.delete("cat_123")).rejects.toThrow(new ValidationError("Kategori ini masih dipakai transaksi."));
+  });
+
   it("409 CATEGORY_ALREADY_EXISTS menjadi ValidationError di field name dengan pesan dari backend", async () => {
     const { repo } = setup(async () =>
       jsonResponse(

@@ -6,12 +6,14 @@ import { container } from "@/di/container";
 import { ValidationError } from "@/shared/domain/errors";
 import { HttpError } from "@/shared/infrastructure/http/http-error";
 import { parseThousands } from "@/shared/lib/format";
-import { ACCOUNT_KINDS } from "../domain/account";
+import { ACCOUNT_KINDS, type NewAccount } from "../domain/account";
+
+type AccountErrorState = { status: "error"; message: string; fieldErrors?: Record<string, string[] | undefined> };
 
 export type CreateAccountState =
   | { status: "idle" }
   | { status: "success"; savedAt: number; name: string }
-  | { status: "error"; message: string; fieldErrors?: Record<string, string[] | undefined> };
+  | AccountErrorState;
 
 const formSchema = z.object({
   name: z.string().trim().min(1, "Nama akun wajib diisi").max(40, "Nama akun maksimal 40 karakter"),
@@ -30,24 +32,65 @@ export async function createAccountAction(_prev: CreateAccountState, formData: F
     openingBalance: String(formData.get("openingBalance") ?? ""),
     isDebt: formData.get("isDebt") ?? undefined,
   });
-  if (!parsed.success) {
-    return { status: "error", message: "Periksa kembali isian form.", fieldErrors: z.flattenError(parsed.error).fieldErrors };
-  }
+  if (!parsed.success) return invalidForm(parsed.error);
 
-  const { name, kind, openingBalance, isDebt } = parsed.data;
-  const amount = parseThousands(openingBalance);
   try {
-    const account = await container.createAccount().execute({ name, kind, openingBalance: isDebt === "on" ? -amount : amount });
+    const account = await container.createAccount().execute(toNewAccount(parsed.data));
     revalidatePath("/", "layout");
     return { status: "success", savedAt: Date.now(), name: account.name };
   } catch (error) {
-    if (error instanceof ValidationError) {
-      return { status: "error", message: error.message, fieldErrors: { [error.field ?? "name"]: [error.message] } };
-    }
-    if (error instanceof HttpError) {
-      console.error("[createAccountAction]", error.status, error.code, error.message);
-      return { status: "error", message: "Server sedang bermasalah, coba lagi nanti." };
-    }
-    throw error;
+    return toErrorState(error, "[createAccountAction]");
   }
+}
+
+export type EditAccountResult = { status: "success" } | AccountErrorState;
+
+/** Server Action untuk tombol "Simpan" di kartu akun (menu Akun). */
+export async function updateAccountAction(
+  id: string,
+  input: { name: string; kind: string; openingBalance: string; isDebt: boolean },
+): Promise<EditAccountResult> {
+  const parsed = formSchema.safeParse({ ...input, isDebt: input?.isDebt ? "on" : undefined });
+  if (!parsed.success) return invalidForm(parsed.error);
+
+  try {
+    await container.updateAccount().execute(String(id), toNewAccount(parsed.data));
+  } catch (error) {
+    return toErrorState(error, "[updateAccountAction]");
+  }
+  // Nama dan saldo akun tampil di Dashboard, Transaksi, dan semua form.
+  revalidatePath("/", "layout");
+  return { status: "success" };
+}
+
+/** Server Action untuk "Ya, hapus" di kartu akun, setelah user mengonfirmasi. */
+export async function deleteAccountAction(id: string): Promise<EditAccountResult> {
+  try {
+    await container.deleteAccount().execute(String(id));
+  } catch (error) {
+    return toErrorState(error, "[deleteAccountAction]");
+  }
+  revalidatePath("/", "layout");
+  return { status: "success" };
+}
+
+function invalidForm(error: z.ZodError<z.infer<typeof formSchema>>): AccountErrorState {
+  return { status: "error", message: "Periksa kembali isian form.", fieldErrors: z.flattenError(error).fieldErrors };
+}
+
+function toNewAccount({ name, kind, openingBalance, isDebt }: z.infer<typeof formSchema>): NewAccount {
+  const amount = parseThousands(openingBalance);
+  return { name, kind, openingBalance: isDebt === "on" ? -amount : amount };
+}
+
+/** Menerjemahkan error use case menjadi pesan. Error yang tidak dikenal dilempar ke error boundary. */
+function toErrorState(error: unknown, tag: string): AccountErrorState {
+  if (error instanceof ValidationError) {
+    return { status: "error", message: error.message, fieldErrors: error.field ? { [error.field]: [error.message] } : undefined };
+  }
+  if (error instanceof HttpError) {
+    console.error(tag, error.status, error.code, error.message);
+    return { status: "error", message: error.status === 404 ? "Akun ini sudah tidak ada." : "Server sedang bermasalah, coba lagi nanti." };
+  }
+  throw error;
 }

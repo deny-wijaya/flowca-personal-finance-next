@@ -1,3 +1,4 @@
+import { ValidationError } from "@/shared/domain/errors";
 import type { TransactionType } from "./transaction";
 
 /** Jenis kategori. Transfer tidak memakai kategori. */
@@ -18,6 +19,14 @@ export type Category = {
 export type NewCategory = Pick<Category, "name" | "type">;
 
 export const MAX_CATEGORY_NAME_LENGTH = 30;
+
+/** Merapikan spasi lalu memeriksa nama. Dicek juga di backend; di sini supaya pesan muncul tanpa menunggu request. */
+export function cleanCategoryName(input: string): string {
+  const name = input.trim().replace(/\s+/g, " ");
+  if (!name) throw new ValidationError("Nama kategori wajib diisi", "name");
+  if (name.length > MAX_CATEGORY_NAME_LENGTH) throw new ValidationError(`Nama kategori maksimal ${MAX_CATEGORY_NAME_LENGTH} karakter`, "name");
+  return name;
+}
 
 /** Sama dengan isi migration 0004 di backend. Dipakai mode mock dan tebakan kategori Catat cepat. */
 export const DEFAULT_CATEGORIES: readonly Omit<Category, "isDefault">[] = [

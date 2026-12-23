@@ -175,8 +175,8 @@ export async function createCategoryAction(input: { name: string; type: "income"
 
   try {
     const category = await container.createCategory().execute(parsed.data);
-    // Filter Kategori di menu Transaksi ikut memuat kategori baru ini.
-    revalidatePath("/transactions");
+    // Kategori tampil di form transaksi, filter Transaksi, Anggaran, dan Pengaturan.
+    revalidatePath("/", "layout");
     return { status: "success", category: { id: category.id, name: category.name, type: category.type } };
   } catch (error) {
     if (error instanceof ValidationError) return { status: "error", message: error.message };
@@ -186,6 +186,39 @@ export async function createCategoryAction(input: { name: string; type: "income"
     }
     throw error;
   }
+}
+
+export type EditCategoryResult = { status: "success" } | { status: "error"; message: string };
+
+/** Server Action untuk tombol "Simpan" saat mengganti nama kategori kustom di menu Pengaturan. */
+export async function renameCategoryAction(id: string, name: string): Promise<EditCategoryResult> {
+  try {
+    await container.renameCategory().execute(String(id), String(name ?? ""));
+  } catch (error) {
+    return toEditCategoryError(error, "[renameCategoryAction]");
+  }
+  revalidatePath("/", "layout");
+  return { status: "success" };
+}
+
+/** Server Action untuk "Ya, hapus" di menu Pengaturan, setelah user mengonfirmasi. */
+export async function deleteCategoryAction(id: string): Promise<EditCategoryResult> {
+  try {
+    await container.deleteCategory().execute(String(id));
+  } catch (error) {
+    return toEditCategoryError(error, "[deleteCategoryAction]");
+  }
+  revalidatePath("/", "layout");
+  return { status: "success" };
+}
+
+function toEditCategoryError(error: unknown, tag: string): EditCategoryResult {
+  if (error instanceof ValidationError) return { status: "error", message: error.message };
+  if (error instanceof HttpError) {
+    console.error(tag, error.status, error.code, error.message);
+    return { status: "error", message: error.status === 404 ? "Kategori ini sudah tidak ada." : "Server sedang bermasalah, coba lagi nanti." };
+  }
+  throw error;
 }
 
 export type BulkActionResult = { status: "success"; count: number } | { status: "error"; message: string };

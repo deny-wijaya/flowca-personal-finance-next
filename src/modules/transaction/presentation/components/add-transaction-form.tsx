@@ -76,7 +76,7 @@ export function AddTransactionForm({
   edit,
   prefill,
   accounts,
-  categories: initialCategories,
+  categories: serverCategories,
   defaultDate,
   defaultTime,
   closeHref,
@@ -92,8 +92,13 @@ export function AddTransactionForm({
   const [amount, setAmount] = useState(initial?.amount ?? "");
   /** Id kategori yang dipilih. */
   const [categoryId, setCategoryId] = useState(initial?.categoryId ?? "");
-  /** Kategori dari server, ditambah kategori yang baru dibuat lewat chip "+ Kategori baru". */
-  const [categoryOptions, setCategoryOptions] = useState(initialCategories);
+  /**
+   * Kategori dari server, ditambah yang baru dibuat lewat chip "+ Kategori baru" tapi belum ikut di data server.
+   * Daftar dari server tidak disalin ke state, supaya kategori yang diganti nama atau dihapus di Pengaturan
+   * tidak tampil dengan data lama.
+   */
+  const [createdCategories, setCreatedCategories] = useState<CategoryOptionVM[]>([]);
+  const categoryOptions = [...serverCategories, ...createdCategories.filter((created) => !serverCategories.some((option) => option.id === created.id))];
   const [accountId, setAccountId] = useState(initial ? initial.accountId : (accounts[0]?.id ?? ""));
   const [toAccountId, setToAccountId] = useState(initial?.toAccountId || (accounts.find((account) => account.id !== accountId)?.id ?? ""));
   const [date, setDate] = useState(initial?.date ?? defaultDate);
@@ -212,7 +217,7 @@ export function AddTransactionForm({
                   key={categoryType}
                   type={categoryType}
                   onCreated={(created) => {
-                    setCategoryOptions((current) => [...current, created]);
+                    setCreatedCategories((current) => [...current, created]);
                     setCategoryId(created.id);
                   }}
                 />
