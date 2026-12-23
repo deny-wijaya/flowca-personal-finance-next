@@ -19,7 +19,7 @@ export const quickEntryResultDtoSchema = z.object({
 
 /** Bentuk ReceiptResultDto sesuai kontrak backend (API-CONTRACT.md bagian 4.15). `draft` hanya terisi untuk intent `receipt`. */
 export const receiptResultDtoSchema = z.discriminatedUnion("intent", [
-  z.object({ intent: z.literal("receipt"), source: z.literal("ai"), draft: quickDraftDtoSchema, note: z.string().nullable() }),
+  z.object({ intent: z.literal("receipt"), source: z.literal("ai"), draft: quickDraftDtoSchema, receipt_date: z.iso.date().nullish(), note: z.string().nullable() }),
   z.object({ intent: z.enum(["not_receipt", "unreadable"]) }),
 ]);
 
@@ -45,5 +45,5 @@ export function toQuickEntryReading(dto: z.infer<typeof quickEntryResultDtoSchem
 
 export function toReceiptReading(dto: z.infer<typeof receiptResultDtoSchema>): ReceiptReading {
   if (dto.intent !== "receipt") return { intent: dto.intent };
-  return { intent: "receipt", source: dto.source, draft: toQuickDraft(dto.draft), note: dto.note ?? undefined };
+  return { intent: "receipt", source: dto.source, draft: { ...toQuickDraft(dto.draft), receiptDate: dto.receipt_date ?? undefined }, note: dto.note ?? undefined };
 }

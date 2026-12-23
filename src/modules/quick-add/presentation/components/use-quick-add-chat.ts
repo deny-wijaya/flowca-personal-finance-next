@@ -14,7 +14,9 @@ export type ChatMessage =
   | { id: number; kind: "user-text"; text: string; voice: boolean }
   | { id: number; kind: "user-photo"; photo: ChatPhoto }
   | { id: number; kind: "typing"; text: string }
-  | { id: number; kind: "draft"; intro: string; note?: string; filledByAi: boolean; drafts: QuickDraft[]; view: DraftVM; status: "pending" | "saving" | "saved"; error?: string };
+  | { id: number; kind: "draft"; intro: string; note?: string; filledByAi: boolean; drafts: QuickDraft[]; view: DraftVM; status: "pending" | "saving" | "saved"; error?: string;
+      /** Indeks draf yang sudah dibuka di form Ubah. Draf ini tidak ikut tombol Simpan, supaya tidak tercatat dua kali. */
+      edited: number[] };
 
 /** State percakapan Catat cepat: kirim teks / foto, terima draf, konfirmasi simpan. */
 export function useQuickAddChat(greeting: string) {
@@ -29,7 +31,7 @@ export function useQuickAddChat(greeting: string) {
   function handleReply(reply: QuickReply) {
     replaceTyping(
       reply.kind === "draft"
-        ? { id: id(), kind: "draft", intro: reply.intro, note: reply.note, filledByAi: reply.filledByAi, drafts: reply.drafts, view: reply.view, status: "pending" }
+        ? { id: id(), kind: "draft", intro: reply.intro, note: reply.note, filledByAi: reply.filledByAi, drafts: reply.drafts, view: reply.view, status: "pending", edited: [] }
         : { id: id(), kind: "ai-text", text: reply.text },
     );
   }
@@ -69,9 +71,11 @@ export function useQuickAddChat(greeting: string) {
     const update = (patch: Partial<Extract<ChatMessage, { kind: "draft" }>>) =>
       setMessages((list) => list.map((item) => (item.id === messageId && item.kind === "draft" ? { ...item, ...patch } : item)));
 
+    const remaining = message.drafts.filter((_, index) => !message.edited.includes(index));
+    if (remaining.length === 0) return;
     update({ status: "saving", error: undefined });
     startTransition(async () => {
-      const result = await saveQuickDraftsAction(message.drafts);
+      const result = await saveQuickDraftsAction(remaining);
       if (!result.ok) {
         update({ status: "pending", error: result.message });
         return;
@@ -81,5 +85,11 @@ export function useQuickAddChat(greeting: string) {
     });
   }
 
-  return { messages, sendText, sendPhoto, saveDraft };
+  function markEdited(messageId: number, index: number) {
+    setMessages((list) =>
+      list.map((item) => (item.id === messageId && item.kind === "draft" && !item.edited.includes(index) ? { ...item, edited: [...item.edited, index] } : item)),
+    );
+  }
+
+  return { messages, sendText, sendPhoto, saveDraft, markEdited };
 }

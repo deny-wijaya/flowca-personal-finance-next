@@ -1,5 +1,6 @@
 import { cva } from "class-variance-authority";
 import Image from "next/image";
+import Link from "next/link";
 import { Amount } from "@/modules/transaction/presentation/components/amount";
 import { cn } from "@/shared/lib/cn";
 import { Badge } from "@/shared/ui/primitives/badge";
@@ -7,6 +8,7 @@ import { Button, ButtonLink } from "@/shared/ui/primitives/button";
 import { CategoryTile } from "@/shared/ui/primitives/category-tile";
 import { Icon } from "@/shared/ui/primitives/icon";
 import { Notice } from "@/shared/ui/primitives/notice";
+import { draftEditHref } from "../view-models/draft-edit-href";
 import type { ChatMessage, ChatPhoto } from "./use-quick-add-chat";
 
 const bubbleVariants = cva("border-3 border-ink px-3 py-2.5 leading-[1.45] text-ink", {
@@ -51,8 +53,11 @@ export function ReceiptPhoto({ photo }: { photo: ChatPhoto }) {
 }
 
 /** Kartu draf hasil AI: selalu butuh konfirmasi (Simpan) sebelum masuk riwayat. */
-export function DraftCard({ message, onSave, size = "md" }: { message: Extract<ChatMessage, { kind: "draft" }>; onSave: () => void; size?: "md" | "sm" }) {
+export function DraftCard({ message, onSave, onEdit, size = "md" }: { message: Extract<ChatMessage, { kind: "draft" }>; onSave: () => void; onEdit: (index: number) => void; size?: "md" | "sm" }) {
   const saved = message.status === "saved";
+  const many = message.drafts.length > 1;
+  const remaining = message.drafts.length - message.edited.length;
+  const pendingLabel = remaining === 0 ? "Dilanjutkan di form" : message.edited.length > 0 ? `Draf · sisa ${remaining} transaksi` : message.view.pendingLabel;
   const sm = size === "sm";
   return (
     <div className={cn("flex flex-col gap-2 self-start", sm ? "w-full" : "w-[92%]")}>
@@ -61,7 +66,7 @@ export function DraftCard({ message, onSave, size = "md" }: { message: Extract<C
       </ChatBubble>
       <div className="overflow-hidden rounded-2xl border-3 border-ink bg-paper shadow-hard-2">
         <div className={cn("flex items-center justify-between gap-2 border-b-3 border-ink px-3 py-2 text-12 font-bold", saved ? "bg-green-100" : "bg-orange-100")}>
-          <span>{saved ? "Tersimpan" : message.view.pendingLabel}</span>
+          <span>{saved ? "Tersimpan" : pendingLabel}</span>
           {message.filledByAi && <Badge tone="neutral">diisi AI</Badge>}
         </div>
         <ul className="m-0 list-none p-0 [&>li+li]:border-t-2 [&>li+li]:border-dashed [&>li+li]:border-sand-200">
@@ -72,7 +77,15 @@ export function DraftCard({ message, onSave, size = "md" }: { message: Extract<C
                 <span className="truncate text-14 font-bold">{item.name}</span>
                 <span className="text-12 text-ink-600">{item.meta}</span>
               </span>
-              <Amount value={item.amount} direction={item.direction} />
+              <span className="flex flex-none flex-col items-end gap-1">
+                <Amount value={item.amount} direction={item.direction} />
+                {many && message.status === "pending" && (
+                  <Link href={draftEditHref(message.drafts[index])} onClick={() => onEdit(index)} aria-label={`Ubah ${item.name}`} className="py-1 text-13 font-bold text-ink underline">
+                    {message.edited.includes(index) ? "Buka lagi" : "Ubah"}
+                  </Link>
+                )}
+                {saved && message.edited.includes(index) && <span className="text-12 text-ink-600">lewat form</span>}
+              </span>
             </li>
           ))}
         </ul>
@@ -87,14 +100,18 @@ export function DraftCard({ message, onSave, size = "md" }: { message: Extract<C
             <Icon name="check" size={16} strokeWidth={3.4} />
             <span>Tersimpan ke riwayat</span>
           </div>
-        ) : (
+        ) : many && remaining === 0 ? null : (
           <div className="flex gap-2 border-t-2 border-dashed border-sand-200 px-3 pt-2.5 pb-3">
-            <Button tone="orange" size={sm ? 42 : 44} font="body-xs" elevation={1} className="flex-1" loading={message.status === "saving"} onClick={onSave}>
-              {message.view.saveLabel}
-            </Button>
-            <ButtonLink href="/transactions/new" tone="paper" size={sm ? 42 : 44} font="body-xs" elevation={1}>
-              Ubah
-            </ButtonLink>
+            {remaining > 0 && (
+              <Button tone="orange" size={sm ? 42 : 44} font="body-xs" elevation={1} className="flex-1" loading={message.status === "saving"} onClick={onSave}>
+                {message.edited.length > 0 ? "Simpan sisanya" : message.view.saveLabel}
+              </Button>
+            )}
+            {!many && message.status === "pending" && (
+              <ButtonLink href={draftEditHref(message.drafts[0])} onClick={() => onEdit(0)} tone="paper" size={sm ? 42 : 44} font="body-xs" elevation={1}>
+                {remaining === 0 ? "Buka form lagi" : "Ubah"}
+              </ButtonLink>
+            )}
           </div>
         )}
       </div>
@@ -103,7 +120,7 @@ export function DraftCard({ message, onSave, size = "md" }: { message: Extract<C
 }
 
 /** Render satu pesan sesuai jenisnya. */
-export function ChatMessageView({ message, onSave, size = "md" }: { message: ChatMessage; onSave: (id: number) => void; size?: "md" | "sm" }) {
+export function ChatMessageView({ message, onSave, onEdit, size = "md" }: { message: ChatMessage; onSave: (id: number) => void; onEdit: (id: number, index: number) => void; size?: "md" | "sm" }) {
   switch (message.kind) {
     case "ai-text":
       return (
@@ -130,6 +147,6 @@ export function ChatMessageView({ message, onSave, size = "md" }: { message: Cha
     case "typing":
       return <TypingBubble text={message.text} />;
     case "draft":
-      return <DraftCard message={message} size={size} onSave={() => onSave(message.id)} />;
+      return <DraftCard message={message} size={size} onSave={() => onSave(message.id)} onEdit={(index) => onEdit(message.id, index)} />;
   }
 }
