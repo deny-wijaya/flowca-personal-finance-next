@@ -1,4 +1,5 @@
 import { cva } from "class-variance-authority";
+import Image from "next/image";
 import { Amount } from "@/modules/transaction/presentation/components/amount";
 import { cn } from "@/shared/lib/cn";
 import { Badge } from "@/shared/ui/primitives/badge";
@@ -6,7 +7,7 @@ import { Button, ButtonLink } from "@/shared/ui/primitives/button";
 import { CategoryTile } from "@/shared/ui/primitives/category-tile";
 import { Icon } from "@/shared/ui/primitives/icon";
 import { Notice } from "@/shared/ui/primitives/notice";
-import type { ChatMessage } from "./use-quick-add-chat";
+import type { ChatMessage, ChatPhoto } from "./use-quick-add-chat";
 
 const bubbleVariants = cva("border-3 border-ink px-3 py-2.5 leading-[1.45] text-ink", {
   variants: {
@@ -36,37 +37,15 @@ export function TypingBubble({ text }: { text: string }) {
   );
 }
 
-/** Foto nota contoh (pixel-art). */
-export function ReceiptPhoto() {
+/** Foto nota yang dikirim user. */
+export function ReceiptPhoto({ photo }: { photo: ChatPhoto }) {
   return (
     <div className="flex flex-col items-end gap-1 self-end">
       <div className="rounded-2xl rounded-br-xs border-3 border-ink bg-cyan p-2 shadow-hard-1">
-        <svg viewBox="0 0 20 26" shapeRendering="crispEdges" role="img" aria-label="Foto nota belanja (contoh)" className="fc-pixel block h-39 w-30 bg-sand-200">
-          <g className="fill-field">
-            <rect x="3" y="1" width="14" height="23" />
-            <rect x="3" y="24" width="2" height="1" />
-            <rect x="7" y="24" width="2" height="1" />
-            <rect x="11" y="24" width="2" height="1" />
-            <rect x="15" y="24" width="2" height="1" />
-          </g>
-          <g className="fill-ink-300">
-            <rect x="5" y="6" width="6" height="1" />
-            <rect x="13" y="6" width="2" height="1" />
-            <rect x="5" y="8" width="5" height="1" />
-            <rect x="13" y="8" width="2" height="1" />
-            <rect x="5" y="10" width="7" height="1" />
-            <rect x="13" y="10" width="2" height="1" />
-          </g>
-          <g className="fill-ink">
-            <rect x="6" y="3" width="8" height="1" />
-            <rect x="5" y="13" width="10" height="1" />
-            <rect x="5" y="15" width="4" height="1" />
-            <rect x="11" y="15" width="4" height="1" />
-          </g>
-          <rect x="6" y="19" width="8" height="2" className="fill-sand-300" />
-        </svg>
+        {/* unoptimized: foto hanya ada di browser (blob:), jadi tidak lewat optimasi gambar di server. */}
+        <Image unoptimized src={photo.url} width={photo.width} height={photo.height} alt="Foto nota yang kamu kirim" className="block h-39 w-30 bg-sand-200 object-cover" />
       </div>
-      <div className="text-11 font-bold text-ink-600">nota.jpg · foto</div>
+      <div className="max-w-39 truncate text-11 font-bold text-ink-600">{photo.name} · foto</div>
     </div>
   );
 }
@@ -147,7 +126,7 @@ export function ChatMessageView({ message, onSave, size = "md" }: { message: Cha
         </div>
       );
     case "user-photo":
-      return <ReceiptPhoto />;
+      return <ReceiptPhoto photo={message.photo} />;
     case "typing":
       return <TypingBubble text={message.text} />;
     case "draft":

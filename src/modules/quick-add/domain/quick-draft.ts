@@ -17,12 +17,6 @@ export type QuickDraft = {
   day: "today" | "yesterday";
 };
 
-export type ReceiptReading = {
-  draft: QuickDraft;
-  /** Ringkasan item yang terbaca dari nota. */
-  note: string;
-};
-
 /**
  * - transaction: ada minimal satu draf.
  * - need_amount: kalimatnya tanpa nominal.
@@ -40,7 +34,25 @@ export interface QuickEntryParser {
   parse(text: string): Promise<QuickEntryReading>;
 }
 
+/** Format foto yang diterima backend. Browser selalu mengirim JPEG hasil pengecilan foto. */
+export const RECEIPT_MEDIA_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+export type ReceiptMediaType = (typeof RECEIPT_MEDIA_TYPES)[number];
+
+/** Foto nota dalam base64, tanpa awalan "data:image/...;base64,". */
+export type ReceiptImage = { base64: string; mediaType: ReceiptMediaType };
+
+/**
+ * - receipt: nota terbaca, ada satu draf. `note` berisi ringkasan item yang terbaca.
+ * - not_receipt: foto bukan nota.
+ * - unreadable: foto nota, tapi totalnya tidak terbaca.
+ * - unavailable: foto tidak bisa dibaca sekarang (kuota habis, AI bermasalah, koneksi putus). `message` untuk user.
+ */
+export type ReceiptReading =
+  | { intent: "receipt"; source: QuickEntrySource; draft: QuickDraft; note?: string }
+  | { intent: "not_receipt" | "unreadable" }
+  | { intent: "unavailable"; message: string };
+
 /** Port: membaca foto nota menjadi satu draf pengeluaran. */
 export interface ReceiptReader {
-  read(): Promise<ReceiptReading>;
+  read(image: ReceiptImage): Promise<ReceiptReading>;
 }

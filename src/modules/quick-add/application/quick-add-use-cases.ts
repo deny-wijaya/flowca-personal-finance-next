@@ -1,5 +1,5 @@
 import type { CreateTransaction } from "@/modules/transaction/application/create-transaction";
-import type { QuickDraft, QuickEntryParser, ReceiptReader } from "../domain/quick-draft";
+import type { QuickDraft, QuickEntryParser, ReceiptImage, ReceiptReader } from "../domain/quick-draft";
 
 export class ParseQuickEntry {
   constructor(private readonly parser: QuickEntryParser) {}
@@ -13,8 +13,8 @@ export class ParseQuickEntry {
 export class ReadReceipt {
   constructor(private readonly reader: ReceiptReader) {}
 
-  execute() {
-    return this.reader.read();
+  execute(image: ReceiptImage) {
+    return this.reader.read(image);
   }
 }
 

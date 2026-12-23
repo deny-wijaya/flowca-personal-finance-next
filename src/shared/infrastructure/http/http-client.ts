@@ -32,6 +32,8 @@ type RequestOptions<TSchema extends z.ZodType> = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   query?: Record<string, QueryValue>;
   body?: unknown;
+  /** Batas waktu khusus request ini. Bawaannya `timeoutMs` dari config. */
+  timeoutMs?: number;
   /** Schema untuk memvalidasi field `data` di response envelope. */
   schema: TSchema;
 };
@@ -90,7 +92,7 @@ export class HttpClient {
   }
 
   /** Mengirim request dan mengembalikan seluruh body response setelah divalidasi dengan `envelopeSchema`. */
-  private async send(path: string, { method = "GET", query, body }: Omit<RequestOptions<z.ZodType>, "schema">, envelopeSchema: z.ZodType): Promise<unknown> {
+  private async send(path: string, { method = "GET", query, body, timeoutMs = this.config.timeoutMs }: Omit<RequestOptions<z.ZodType>, "schema">, envelopeSchema: z.ZodType): Promise<unknown> {
     const url = this.buildUrl(path, query);
     const headers = new Headers({ Accept: "application/json" });
     if (body !== undefined) headers.set("Content-Type", "application/json");
@@ -111,7 +113,7 @@ export class HttpClient {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(this.config.timeoutMs),
+        signal: AbortSignal.timeout(timeoutMs),
         // Data keuangan bersifat per-user dan harus selalu fresh.
         cache: "no-store",
       });

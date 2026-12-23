@@ -4,11 +4,15 @@ import { useRef, useState, useTransition } from "react";
 import type { QuickDraft } from "../../domain/quick-draft";
 import { parseQuickEntryAction, readReceiptAction, saveQuickDraftsAction, type QuickReply } from "../actions";
 import type { DraftVM } from "../view-models/draft-view-model";
+import { shrinkPhoto } from "./shrink-photo";
+
+/** Foto nota di chat. `url` adalah blob: di memori browser, jadi foto hilang saat halaman dimuat ulang. */
+export type ChatPhoto = { url: string; width: number; height: number; name: string };
 
 export type ChatMessage =
   | { id: number; kind: "ai-text"; text: string }
   | { id: number; kind: "user-text"; text: string; voice: boolean }
-  | { id: number; kind: "user-photo" }
+  | { id: number; kind: "user-photo"; photo: ChatPhoto }
   | { id: number; kind: "typing"; text: string }
   | { id: number; kind: "draft"; intro: string; note?: string; filledByAi: boolean; drafts: QuickDraft[]; view: DraftVM; status: "pending" | "saving" | "saved"; error?: string };
 
@@ -38,10 +42,25 @@ export function useQuickAddChat(greeting: string) {
     startTransition(async () => handleReply(await parseQuickEntryAction(trimmed)));
   }
 
-  function sendPhoto() {
-    push({ id: id(), kind: "user-photo" });
-    push({ id: id(), kind: "typing", text: "Membaca nota…" });
-    startTransition(async () => handleReply(await readReceiptAction()));
+  function sendPhoto(file: File) {
+    push({ id: id(), kind: "typing", text: "Menyiapkan foto…" });
+    startTransition(async () => {
+      let shrunk;
+      try {
+        shrunk = await shrinkPhoto(file);
+      } catch {
+        replaceTyping({ id: id(), kind: "ai-text", text: "File itu tidak bisa dibuka sebagai foto. Coba pakai foto JPG atau PNG, ya." });
+        return;
+      }
+      // URL sengaja tidak di-revoke: chat tetap hidup saat user pindah halaman lalu kembali (cacheComponents).
+      const { blob, width, height } = shrunk;
+      replaceTyping({ id: id(), kind: "user-photo", photo: { url: URL.createObjectURL(blob), width, height, name: file.name } });
+      push({ id: id(), kind: "typing", text: "Membaca nota…" });
+
+      const formData = new FormData();
+      formData.set("photo", blob, "nota.jpg");
+      handleReply(await readReceiptAction(formData));
+    });
   }
 
   function saveDraft(messageId: number) {
