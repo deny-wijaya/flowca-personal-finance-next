@@ -69,7 +69,7 @@ export function QuickAddPanel({ greeting, subtitle }: { greeting: string; subtit
 
       <div ref={logRef} role="log" aria-live="polite" aria-label="Percakapan dengan Koko" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
         {chat.messages.map((message) => (
-          <ChatMessageView key={message.id} message={message} onSave={chat.saveDraft} size="sm" />
+          <ChatMessageView key={message.id} message={message} onSave={chat.saveDraft} onEdit={chat.markEdited} size="sm" />
         ))}
       </div>
 

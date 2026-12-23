@@ -28,7 +28,7 @@ const TYPES: { id: FormType; label: string; tone: "coral" | "cyan" | "pink"; sig
 
 type Account = { id: string; name: string };
 
-/** Isi awal form saat mengubah transaksi yang sudah ada (/transactions/edit?id=...). */
+/** Isi awal form saat mengubah transaksi yang sudah ada (/transactions/edit?id=...) atau draf Catat cepat. */
 export type TransactionFormInitial = {
   type: FormType;
   /** "1.500.000" */
@@ -49,6 +49,8 @@ export type TransactionFormInitial = {
 type AddTransactionFormProps = {
   /** Diisi saat mengubah transaksi: form terisi data lama, dan muncul tombol Hapus transaksi. */
   edit?: { id: string; initial: TransactionFormInitial };
+  /** Diisi saat menekan Ubah di draf Catat cepat: form terisi, tapi tetap membuat transaksi baru. */
+  prefill?: TransactionFormInitial;
   accounts: Account[];
   /** Kategori bawaan dan kustom dari GET /categories (kedua jenis). */
   categories: CategoryOptionVM[];
@@ -72,6 +74,7 @@ const initialState: CreateTransactionState = { status: "idle" };
 /** Isi sheet "Tambah transaksi": form → status "Tersimpan!". */
 export function AddTransactionForm({
   edit,
+  prefill,
   accounts,
   categories: initialCategories,
   defaultDate,
@@ -82,7 +85,7 @@ export function AddTransactionForm({
   transferOnly = false,
 }: AddTransactionFormProps) {
   const initialType = transferOnly ? "tf" : initialTypeProp;
-  const initial = edit?.initial;
+  const initial = edit?.initial ?? prefill;
   // Saat mengubah, id transaksi diikat ke Server Action supaya form tetap mengirim FormData biasa.
   const [state, formAction, pending] = useActionState(edit ? updateTransactionAction.bind(null, edit.id) : createTransactionAction, initialState);
   const [type, setType] = useState<FormType>(initial?.type ?? initialType);
@@ -112,6 +115,8 @@ export function AddTransactionForm({
     setAmount("");
     setCategoryId("");
     setNote("");
+    // Tanggal nota hanya berlaku untuk transaksi pertama.
+    if (prefill) setDate(defaultDate);
   }
 
   if (done) {

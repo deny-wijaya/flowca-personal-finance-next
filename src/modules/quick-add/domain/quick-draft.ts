@@ -15,6 +15,8 @@ export type QuickDraft = {
   type: CategoryType;
   amount: number;
   day: "today" | "yesterday";
+  /** Tanggal di nota (YYYY-MM-DD). Hanya mengisi form Ubah. Tombol Simpan tetap memakai `day`. */
+  receiptDate?: string;
 };
 
 /**

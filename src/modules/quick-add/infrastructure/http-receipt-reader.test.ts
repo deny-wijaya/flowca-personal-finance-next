@@ -26,6 +26,7 @@ describe("HttpReceiptReader", () => {
           intent: "receipt",
           source: "ai",
           draft: { name: "Belanja di Paya", type: "expense", amount: 36_800, category_id: "cat_expense_makanan", account_id: "acc_bca", day: "today" },
+          receipt_date: "2026-12-13",
           note: "1 item terbaca: Americano.",
         },
       }),
@@ -38,7 +39,7 @@ describe("HttpReceiptReader", () => {
     expect(reading).toEqual({
       intent: "receipt",
       source: "ai",
-      draft: { name: "Belanja di Paya", category: "", categoryId: "cat_expense_makanan", accountId: "acc_bca", type: "expense", amount: 36_800, day: "today" },
+      draft: { name: "Belanja di Paya", category: "", categoryId: "cat_expense_makanan", accountId: "acc_bca", type: "expense", amount: 36_800, day: "today", receiptDate: "2026-12-13" },
       note: "1 item terbaca: Americano.",
     });
   });
