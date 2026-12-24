@@ -18,6 +18,17 @@ Baca `docs/ARCHITECTURE.md` sebelum menambah file, folder, atau modul baru. Atur
 
 Jalankan `npm run verify` (typecheck, lint, test, build) dan pastikan semuanya lolos.
 
+## Setiap fix bug harus dites dengan beberapa skenario
+
+Setiap selesai memperbaiki bug, Claude menjalankan sendiri pengetesannya sebelum melapor selesai. User tidak perlu meminta atau mengetes lebih dulu.
+
+- Ulangi langkah yang memunculkan bug sebelum kode diubah, lalu ulangi lagi setelah diperbaiki untuk memastikan bug-nya hilang.
+- Tes minimal tiga skenario: kasus yang dilaporkan, kasus tepi (misalnya data kosong, nilai batas, input salah, atau request gagal), dan alur lain yang memakai kode yang sama.
+- Tambahkan test otomatis untuk bug itu supaya ketahuan kalau muncul lagi. Kalau tidak bisa dibuat test otomatis, tulis alasannya di laporan.
+- Pakai data lokal atau mock, jangan data produksi.
+- Kalau ada skenario yang gagal, perbaiki lalu ulangi semua skenario.
+- Di laporan akhir, sebut singkat skenario yang dites dan hasilnya, termasuk yang belum sempat dites.
+
 ## Cek UI langsung di browser
 
 Setiap perubahan yang menyentuh UI (screen, komponen, layout, style, atau apa pun yang dilihat dan diklik user) wajib dibuka di browser sebelum dilaporkan selesai. `npm run verify` dan curl tidak cukup, karena keduanya tidak menjalankan klik, dropdown, atau redirect di sisi browser.
