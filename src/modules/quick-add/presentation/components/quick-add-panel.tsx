@@ -7,6 +7,7 @@ import { Icon } from "@/shared/ui/primitives/icon";
 import { IconButton } from "@/shared/ui/primitives/icon-button";
 import { Koko } from "@/shared/ui/primitives/koko";
 import { ChatMessageView } from "./chat-parts";
+import { prepareMicrophone } from "./ios-microphone";
 import { PhotoInput } from "./photo-input";
 import { QuickAddComposer } from "./quick-add-composer";
 import { useQuickAddChat } from "./use-quick-add-chat";
@@ -20,6 +21,11 @@ export function QuickAddPanel({ greeting, subtitle }: { greeting: string; subtit
   const logRef = useRef<HTMLDivElement>(null);
   const photoRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
+
+  function startListening() {
+    prepareMicrophone();
+    setListening(true);
+  }
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
@@ -97,7 +103,7 @@ export function QuickAddPanel({ greeting, subtitle }: { greeting: string; subtit
               <span>{dragging ? "Lepas fotonya di sini" : "Seret foto nota ke sini, atau klik untuk pilih"}</span>
             </button>
           </div>
-          <QuickAddComposer id="qp-input" variant="panel" onSend={(text) => chat.sendText(text)} onMic={() => setListening(true)} />
+          <QuickAddComposer id="qp-input" variant="panel" onSend={(text) => chat.sendText(text)} onMic={startListening} />
           <div className="px-4 pb-3.5 text-12 text-ink-600">Enter untuk kirim · Esc untuk tutup panel</div>
         </>
       )}

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Chip } from "@/shared/ui/primitives/chip";
 import { Icon } from "@/shared/ui/primitives/icon";
 import { ChatMessageView } from "./chat-parts";
+import { prepareMicrophone } from "./ios-microphone";
 import { PhotoInput } from "./photo-input";
 import { QuickAddComposer } from "./quick-add-composer";
 import { useQuickAddChat } from "./use-quick-add-chat";
@@ -18,6 +19,11 @@ export function QuickAddChat({ greeting }: { greeting: string }) {
   const logRef = useRef<HTMLDivElement>(null);
   const photoRef = useRef<HTMLInputElement>(null);
   const pickPhoto = () => photoRef.current?.click();
+
+  function startListening() {
+    prepareMicrophone();
+    setListening(true);
+  }
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
@@ -53,7 +59,7 @@ export function QuickAddChat({ greeting }: { greeting: string }) {
               </Chip>
             ))}
           </div>
-          <QuickAddComposer id="qa-input" onSend={(text) => chat.sendText(text)} onPhoto={pickPhoto} onMic={() => setListening(true)} />
+          <QuickAddComposer id="qa-input" onSend={(text) => chat.sendText(text)} onPhoto={pickPhoto} onMic={startListening} />
         </>
       )}
     </>

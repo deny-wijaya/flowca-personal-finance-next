@@ -36,6 +36,8 @@ const PROBLEM: Partial<Record<SpeechStatus, string>> = {
   timeout: "Mikrofon belum aktif. Pastikan browser mengizinkan mikrofon untuk situs ini. Kalau memakai Brave atau Arc, coba di Chrome atau Safari.",
 };
 
+const SILENCE_HINT = "Belum ada suara yang masuk. Kalau kamu sudah bicara, tekan Batal lalu coba lagi, atau ketik saja.";
+
 /**
  * Panel "MENDENGARKAN…" di menu Catat cepat, muncul setelah tombol mikrofon ditekan.
  * Kalimat yang terdengar tampil langsung saat user bicara, lalu dikirim lewat "Selesai bicara".
@@ -44,14 +46,9 @@ export function VoiceRecorder({ onCancel, onFinish }: { onCancel: () => void; on
   const speech = useSpeechRecognition();
   const listening = speech.status === "listening";
   const heard = speech.transcript;
-  const problem = heard ? undefined : PROBLEM[speech.status];
+  const problem = heard ? undefined : speech.silent ? SILENCE_HINT : PROBLEM[speech.status];
   const canRetry = !heard && (speech.status === "ended" || speech.status === "no-speech" || speech.status === "error" || speech.status === "timeout");
   const blocked = speech.status === "unsupported" || speech.status === "insecure" || speech.status === "denied";
-
-  function finish() {
-    speech.stop();
-    onFinish(heard);
-  }
 
   return (
     <div role="status" className="flex flex-col items-center gap-3 border-t-3 border-ink bg-orange-100 px-4 pt-4 pb-5">
@@ -65,7 +62,7 @@ export function VoiceRecorder({ onCancel, onFinish }: { onCancel: () => void; on
         aria-live="polite"
         className={cn("min-h-11 w-full rounded-xl border-3 border-ink bg-paper px-3 py-2.5 text-center", problem ? "text-14 text-ink-700" : "text-16", heard ? "text-ink" : !problem && "text-ink-500")}
       >
-        {heard || problem || "Mulai bicara…"}
+        {heard || problem || (speech.status === "starting" ? "Tunggu sebentar…" : "Mulai bicara…")}
       </div>
       <div className="flex w-full gap-2.5">
         <Button tone="paper" size={50} font="body-sm" elevation={1} className="flex-1" onClick={onCancel}>
@@ -77,7 +74,7 @@ export function VoiceRecorder({ onCancel, onFinish }: { onCancel: () => void; on
           </Button>
         ) : (
           !blocked && (
-            <Button tone="coral" size={50} font="body-sm" elevation={1} className="flex-2" disabled={!heard} onClick={finish}>
+            <Button tone="coral" size={50} font="body-sm" elevation={1} className="flex-2" disabled={!heard} onClick={() => onFinish(heard)}>
               Selesai bicara
             </Button>
           )

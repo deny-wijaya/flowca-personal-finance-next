@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { drainSession, isIos, microphoneReady, prepareMicrophone, takeCue } from "./ios-microphone";
 
 /**
  * Status pengenalan suara di panel "MENDENGARKAN…" Catat cepat.
@@ -18,7 +19,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export type SpeechStatus = "starting" | "listening" | "ended" | "unsupported" | "insecure" | "denied" | "no-speech" | "error" | "timeout";
 
 /** Batas tunggu mikrofon aktif. Lebih lama dari ini, panel menampilkan pesan, bukan diam di "Menyiapkan mikrofon". */
-const START_TIMEOUT_MS = 8_000;
+const START_TIMEOUT_MS = 12_000;
+
+/** Mikrofon aktif selama ini tanpa satu kata pun: user diberi saran, karena di iOS suara bisa tidak masuk tanpa pesan error. */
+const SILENCE_HINT_MS = 8_000;
 
 /** Hasil pengenalan suara dari browser. TypeScript belum menyediakan tipe Web Speech API, jadi bentuknya ditulis di sini. */
 type SpeechResult = { isFinal: boolean; 0?: { transcript: string } };
@@ -81,7 +85,8 @@ const EMPTY_TEXT = { final: "", interim: "" };
 /**
  * Speech-to-text di browser dengan Web Speech API, gratis dan tanpa backend. Teks hasilnya dikirim
  * ke Catat cepat seperti teks yang diketik. Di Chrome, suara diproses di server Google. API ini butuh
- * HTTPS atau localhost. Mikrofon mulai mendengarkan saat hook ini dipasang.
+ * HTTPS atau localhost. Mikrofon mulai mendengarkan saat hook ini dipasang dan berhenti saat hook dilepas.
+ * Tombol yang memasang hook ini harus memanggil `prepareMicrophone()` dulu (lihat ios-microphone.ts).
  */
 export function useSpeechRecognition(lang = "id-ID") {
   // Panel suara baru dirender setelah tombol mikrofon diklik, jadi `window` sudah ada di sini.
@@ -89,6 +94,7 @@ export function useSpeechRecognition(lang = "id-ID") {
   const [text, setText] = useState(EMPTY_TEXT);
   // Setiap "Coba lagi" menaikkan angka ini, lalu effect di bawah membuat sesi pengenalan suara baru.
   const [attempt, setAttempt] = useState(0);
+  const [silent, setSilent] = useState(false);
   const recognitionRef = useRef<Recognition | null>(null);
 
   useEffect(() => {
@@ -97,7 +103,9 @@ export function useSpeechRecognition(lang = "id-ID") {
 
     const recognition = new Recognition();
     recognition.lang = lang;
-    recognition.continuous = true;
+    // Di iOS sesi harus bisa berhenti sendiri, lihat ios-microphone.ts.
+    const ios = isIos();
+    recognition.continuous = !ios;
     recognition.interimResults = true;
     recognition.maxAlternatives = 1;
     // Handler dari sesi lama (misalnya setelah "Coba lagi") tidak boleh mengubah state sesi baru.
@@ -110,13 +118,29 @@ export function useSpeechRecognition(lang = "id-ID") {
       const next = statusFromError(event.error);
       if (isCurrent() && next) setStatus(next);
     };
-    recognition.onend = () => isCurrent() && setStatus((current) => (current === "listening" || current === "starting" ? "ended" : current));
+    let running = false;
+    recognition.onend = () => {
+      running = false;
+      if (isCurrent()) setStatus((current) => (current === "listening" || current === "starting" ? "ended" : current));
+    };
 
     recognitionRef.current = recognition;
-    recognition.start();
+    const start = () => {
+      if (!isCurrent()) return;
+      if (ios && !takeCue()) {
+        setStatus("ended");
+        return;
+      }
+      running = true;
+      recognition.start();
+    };
+    if (ios) void microphoneReady().then(start);
+    else start();
     return () => {
       if (recognitionRef.current === recognition) recognitionRef.current = null;
-      recognition.abort();
+      if (!running) return;
+      if (ios) drainSession(recognition);
+      else recognition.abort();
     };
   }, [lang, attempt]);
 
@@ -126,18 +150,23 @@ export function useSpeechRecognition(lang = "id-ID") {
     return () => clearTimeout(timer);
   }, [status, attempt]);
 
+  const transcript = [text.final, text.interim].filter(Boolean).join(" ");
+  const waiting = status === "listening" && !transcript;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setSilent(true), SILENCE_HINT_MS);
+    return () => {
+      clearTimeout(timer);
+      setSilent(false);
+    };
+  }, [waiting, attempt]);
+
   const restart = useCallback(() => {
+    prepareMicrophone();
     setText(EMPTY_TEXT);
     setStatus("starting");
     setAttempt((count) => count + 1);
   }, []);
 
-  /** Menghentikan mikrofon sekarang juga, dipakai saat user menekan "Selesai bicara". */
-  const stop = useCallback(() => {
-    const recognition = recognitionRef.current;
-    recognitionRef.current = null;
-    recognition?.abort();
-  }, []);
-
-  return { status, transcript: [text.final, text.interim].filter(Boolean).join(" "), restart, stop };
+  return { status, transcript, silent, restart };
 }
