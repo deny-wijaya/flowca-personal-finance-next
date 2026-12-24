@@ -27,7 +27,7 @@ export function QuickAddChat({ greeting }: { greeting: string }) {
     <>
       <div ref={logRef} role="log" aria-live="polite" aria-label="Percakapan dengan Koko" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3.5">
         {chat.messages.map((message) => (
-          <ChatMessageView key={message.id} message={message} onSave={chat.saveDraft} onEdit={chat.markEdited} />
+          <ChatMessageView key={message.id} message={message} onSave={chat.saveDraft} onCancel={chat.cancelDraft} onEdit={chat.markEdited} />
         ))}
       </div>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { cn } from "@/shared/lib/cn";
 import { fieldVariants } from "@/shared/ui/primitives/field.variants";
 import { Icon } from "@/shared/ui/primitives/icon";
@@ -9,6 +9,7 @@ import { iconButtonVariants } from "@/shared/ui/primitives/icon-button";
 /** Input chat Catat cepat: foto, teks, lalu tombol kirim (ada teks) atau mikrofon (kosong). */
 export function QuickAddComposer({ id, onSend, onPhoto, onMic, variant = "mobile" }: { id: string; onSend: (text: string) => void; onPhoto?: () => void; onMic: () => void; variant?: "mobile" | "panel" }) {
   const [text, setText] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
   const panel = variant === "panel";
   const hasText = text.trim().length > 0;
   const actionClass = cn("fc-press flex flex-none cursor-pointer items-center justify-center rounded-xl border-3 border-ink text-ink shadow-hard-1", panel ? "h-11.5 w-12" : "h-12 w-13");
@@ -19,6 +20,8 @@ export function QuickAddComposer({ id, onSend, onPhoto, onMic, variant = "mobile
         event.preventDefault();
         onSend(text);
         setText("");
+        // Fokus tetap di input, jadi keyboard HP tidak tertutup dan pesan berikutnya bisa langsung diketik.
+        inputRef.current?.focus();
       }}
       className={cn("m-0 flex items-center gap-2 border-t-3 border-ink", panel ? "px-4 pt-3 pb-4" : "bg-paper px-4 pt-2 pb-4.5")}
     >
@@ -31,6 +34,7 @@ export function QuickAddComposer({ id, onSend, onPhoto, onMic, variant = "mobile
         Ketik transaksi
       </label>
       <input
+        ref={inputRef}
         id={id}
         type="text"
         autoComplete="off"
