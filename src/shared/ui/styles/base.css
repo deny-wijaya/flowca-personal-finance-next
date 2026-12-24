@@ -55,4 +55,22 @@
   /* Scrollbar disembunyikan untuk deretan chip yang bisa digeser. */
   .fc-no-scrollbar { scrollbar-width: none; }
   .fc-no-scrollbar::-webkit-scrollbar { display: none; }
+
+  /* Penghilang blur di status bar iOS 26+ untuk app yang dipasang di Home Screen. iOS memburamkan bagian atas
+     halaman, kecuali ada elemen fixed selebar layar dan lebih tinggi dari 10px di tepi atas: status bar lalu
+     dicat polos dengan background-color elemen itu. `background-clip: text` membuat strip ini tidak terlihat
+     di halaman, tapi warnanya tetap dibaca iOS. */
+  .fc-status-bar-strip { display: none; }
+  @media (display-mode: standalone) {
+    .fc-status-bar-strip {
+      display: block;
+      position: fixed;
+      inset: 0 0 auto;
+      height: 12px;
+      z-index: 9999;
+      pointer-events: none;
+      background-color: var(--surface-page);
+      background-clip: text;
+    }
+  }
 }

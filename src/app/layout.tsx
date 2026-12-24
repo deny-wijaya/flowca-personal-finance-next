@@ -20,7 +20,10 @@ export const viewport: Viewport = { themeColor: "#FFF6E5" };
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="id" className={`${pixelify.variable} ${spaceGrotesk.variable} ${spaceMono.variable}`}>
-      <body className="min-h-dvh bg-cream font-body text-ink">{children}</body>
+      <body className="min-h-dvh bg-cream font-body text-ink">
+        <div aria-hidden="true" className="fc-status-bar-strip" />
+        {children}
+      </body>
     </html>
   );
 }
